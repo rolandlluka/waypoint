@@ -37,28 +37,28 @@ defmodule WaypointWeb.Layouts do
 
   def app(assigns) do
     ~H"""
-    <header class="navbar border-b border-base-300 px-4 sm:px-6 lg:px-8">
+    <header class="navbar gap-3 border-b border-base-300 px-4 sm:px-6 lg:px-8">
       <div class="flex-1">
-        <.link navigate={~p"/profiles"} class="flex w-fit items-center gap-2 font-semibold">
+        <.link navigate={~p"/"} class="flex w-fit items-center gap-2 font-semibold">
           <.icon name="hero-map" class="size-5 text-primary" /> Waypoint
         </.link>
       </div>
       <nav class="flex-none">
-        <ul class="flex items-center gap-5 px-1 text-sm">
+        <ul class="flex items-center gap-4 text-sm sm:gap-5">
           <li>
             <.link navigate={~p"/profiles"} class="transition hover:text-primary">Profiles</.link>
           </li>
           <li>
             <.link navigate={~p"/skills"} class="transition hover:text-primary">Skill graph</.link>
           </li>
-          <li>
+          <li class="hidden sm:block">
             <.theme_toggle />
           </li>
         </ul>
       </nav>
     </header>
 
-    <main class="px-4 py-12 sm:px-6 lg:px-8">
+    <main class="px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
       <div class={["mx-auto space-y-6", if(@wide, do: "max-w-5xl", else: "max-w-3xl")]}>
         {render_slot(@inner_block)}
       </div>

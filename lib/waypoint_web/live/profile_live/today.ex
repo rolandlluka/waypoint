@@ -49,7 +49,7 @@ defmodule WaypointWeb.ProfileLive.Today do
       >
         <%= cond do %>
           <% @progress.status == :done -> %>
-            <.path_complete profile={@profile} />
+            <.path_complete profile={@profile} sessions={@studied_today} finished={@finished} />
           <% @studied_today != [] and not @keep_going? -> %>
             <.done_today
               sessions={@studied_today}
@@ -167,9 +167,7 @@ defmodule WaypointWeb.ProfileLive.Today do
           <p class="text-sm opacity-80">
             You studied {Enum.sum_by(@sessions, & &1.minutes)} minutes today.
           </p>
-          <p :if={@finished && @finished.step_done?} id="milestone-done" class="text-sm font-medium">
-            Milestone complete: {@finished.step.skill.name} is now {level_label(@finished.step.level)} in your profile.
-          </p>
+          <.milestone_done finished={@finished} />
         </div>
       </div>
 
@@ -185,20 +183,15 @@ defmodule WaypointWeb.ProfileLive.Today do
         <.button :if={@next} id="keep-going" phx-click="keep_going">
           Start the next session now
         </.button>
-        <button
-          id="undo-session"
-          phx-click="undo_session"
-          phx-value-id={@latest.id}
-          class="btn btn-ghost"
-        >
-          <.icon name="hero-arrow-uturn-left" class="size-4" /> Undo last session
-        </button>
+        <.undo_button session={@latest} />
       </div>
     </section>
     """
   end
 
   attr :profile, :map, required: true
+  attr :sessions, :list, required: true
+  attr :finished, :any, required: true
 
   defp path_complete(assigns) do
     ~H"""
@@ -207,11 +200,40 @@ defmodule WaypointWeb.ProfileLive.Today do
       class="rounded-box space-y-3 border border-success/40 bg-success/5 p-6"
     >
       <h2 class="text-lg font-semibold">Path complete</h2>
+      <.milestone_done finished={@finished} />
       <p class="text-sm opacity-80">
         Every milestone is done. Check the gaps again or set a new goal to keep going.
       </p>
-      <.button navigate={~p"/profiles/#{@profile}/gaps"}>Review the gaps</.button>
+      <div class="flex flex-wrap gap-2">
+        <.button navigate={~p"/profiles/#{@profile}/gaps"}>Review the gaps</.button>
+        <.undo_button :if={@sessions != []} session={hd(@sessions)} />
+      </div>
     </section>
+    """
+  end
+
+  attr :finished, :any, required: true
+
+  defp milestone_done(assigns) do
+    ~H"""
+    <p :if={@finished && @finished.step_done?} id="milestone-done" class="text-sm font-medium">
+      Milestone complete: {@finished.step.skill.name} is now {level_label(@finished.step.level)} in your profile.
+    </p>
+    """
+  end
+
+  attr :session, :map, required: true
+
+  defp undo_button(assigns) do
+    ~H"""
+    <button
+      id="undo-session"
+      phx-click="undo_session"
+      phx-value-id={@session.id}
+      class="btn btn-ghost"
+    >
+      <.icon name="hero-arrow-uturn-left" class="size-4" /> Undo last session
+    </button>
     """
   end
 

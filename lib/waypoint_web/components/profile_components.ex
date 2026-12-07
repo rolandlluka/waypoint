@@ -14,14 +14,17 @@ defmodule WaypointWeb.ProfileComponents do
 
   def profile_tabs(assigns) do
     ~H"""
-    <nav id="profile-tabs" class="flex gap-1 overflow-x-auto border-b border-base-300 text-sm">
+    <nav
+      id="profile-tabs"
+      class="grid grid-cols-4 border-b border-base-300 text-sm sm:flex sm:gap-1"
+    >
       <.tab navigate={~p"/profiles/#{@profile}/today"} active={@active == :today}>Today</.tab>
       <.tab navigate={~p"/profiles/#{@profile}"} active={@active == :profile}>Profile</.tab>
       <.tab navigate={~p"/profiles/#{@profile}/gaps"} active={@active == :gaps}>
-        Gap analysis
+        <span class="sm:hidden">Gaps</span><span class="hidden sm:inline">Gap analysis</span>
       </.tab>
       <.tab navigate={~p"/profiles/#{@profile}/path"} active={@active == :path}>
-        Learning path
+        <span class="sm:hidden">Path</span><span class="hidden sm:inline">Learning path</span>
       </.tab>
     </nav>
     """
@@ -36,7 +39,7 @@ defmodule WaypointWeb.ProfileComponents do
     <.link
       navigate={@navigate}
       class={[
-        "-mb-px shrink-0 border-b-2 px-3 py-2 transition",
+        "-mb-px border-b-2 px-2 py-2.5 text-center transition sm:px-3 sm:py-2",
         if(@active,
           do: "border-primary font-medium text-primary",
           else: "border-transparent opacity-70 hover:opacity-100"

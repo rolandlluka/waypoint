@@ -79,6 +79,24 @@ defmodule WaypointWeb.ProfileTodayLiveTest do
     assert [%{level: :aware}] = Profiles.get_profile!(profile.id).skills
   end
 
+  test "the session that finishes the path can still be undone", %{conn: conn, profile: profile} do
+    {:ok, profile} = Profiles.update_profile(profile, %{daily_minutes: 480})
+    {last, earlier} = profile |> build_path() |> List.pop_at(-1)
+    for step <- earlier, do: {:ok, _} = Paths.complete_step(profile, step)
+    {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}/today")
+
+    assert has_element?(view, "#session-milestone", "session 1 of 1")
+    view |> element("#complete-session") |> render_click()
+
+    assert has_element?(view, "#path-complete")
+    assert has_element?(view, "#milestone-done")
+
+    view |> element("#undo-session") |> render_click()
+
+    refute has_element?(view, "#path-complete")
+    assert has_element?(view, "#milestone-#{last.id}", "Up now")
+  end
+
   test "a finished path says so", %{conn: conn, profile: profile} do
     for step <- build_path(profile), do: {:ok, _} = Paths.complete_step(profile, step)
     {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}/today")
