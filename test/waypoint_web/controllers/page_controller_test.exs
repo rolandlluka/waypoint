@@ -1,8 +1,8 @@
 defmodule WaypointWeb.PageControllerTest do
-  use WaypointWeb.ConnCase
+  use WaypointWeb.ConnCase, async: true
 
-  test "GET /", %{conn: conn} do
+  test "GET / goes to the profiles", %{conn: conn} do
     conn = get(conn, ~p"/")
-    assert html_response(conn, 200) =~ "Peace of mind from prototype to production"
+    assert redirected_to(conn) == ~p"/profiles"
   end
 end

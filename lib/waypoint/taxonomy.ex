@@ -15,6 +15,8 @@ defmodule Waypoint.Taxonomy do
 
   def get_skill!(id), do: Repo.get!(Skill, id)
 
+  def skill_exists?(id), do: Repo.exists?(from s in Skill, where: s.id == ^id)
+
   @doc "Finds a skill by name, ignoring case and extra spaces."
   def get_skill_by_name(name) do
     Repo.get_by(Skill, slug: Skill.slugify(name))
@@ -56,16 +58,16 @@ defmodule Waypoint.Taxonomy do
   @doc """
   Removes a skill a user added.
 
-  Skills from the starter kit's graph and skills that still have children
-  are kept.
+  Skills from the starter kit's graph, skills that still have children and
+  skills someone has in their profile are kept.
   """
   def delete_custom_skill(%Skill{source: :graph}), do: {:error, :graph_skill}
 
-  def delete_custom_skill(%Skill{} = skill) do
-    if Repo.exists?(from s in Skill, where: s.parent_id == ^skill.id) do
-      {:error, :has_children}
-    else
-      Repo.delete(skill)
+  def delete_custom_skill(%Skill{id: id} = skill) do
+    cond do
+      Repo.exists?(from s in Skill, where: s.parent_id == ^id) -> {:error, :has_children}
+      Repo.exists?(from ps in "profile_skills", where: ps.skill_id == ^id) -> {:error, :in_use}
+      true -> Repo.delete(skill)
     end
   end
 
@@ -127,11 +129,7 @@ defmodule Waypoint.Taxonomy do
 
   defp validate_parent_exists(changeset) do
     Ecto.Changeset.validate_change(changeset, :parent_id, fn :parent_id, parent_id ->
-      if Repo.exists?(from s in Skill, where: s.id == ^parent_id) do
-        []
-      else
-        [parent_id: "does not exist"]
-      end
+      if skill_exists?(parent_id), do: [], else: [parent_id: "does not exist"]
     end)
   end
 end

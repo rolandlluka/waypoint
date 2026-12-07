@@ -64,8 +64,8 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Options considered:** keep the graph in memory from the JSON and store custom skills in their own table; one table with our own ids and a `graph_id` column; one table using the graph's ids as primary keys and a `source` of `:graph` or `:custom`.
 - **Choice:** one table keyed by graph id, with `source` as an `Ecto.Enum`. The import is an upsert, ordered parents first by a pure `Tree` module that also rejects dangling parents and cycles. Custom skills get the next free id.
 - **Why:** every later feature queries one table and one tree. Re-running seeds keeps every id. A case-insensitive slug stops `node.JS` from being added next to `Node.js`. Trade-off: a future graph version that adds a skill a user already added would clash on the slug.
-- **Agent's role:** I asked for a skill graph page where missing skills can be added. The agent proposed the single table and the pure tree module; I kept starter kit skills read-only.
-- **Commits:**
+- **Agent's role:** I approved a plan with a skill graph step. The agent designed the single table, the pure tree module and the rule that starter kit skills are read-only.
+- **Commits:** `8dc96d8`
 - **Looking back:**
 
 ---
@@ -79,6 +79,34 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Choice:** the context checks with `Repo.exists?` and returns `{:error, :has_children}` or a `parent_id` changeset error.
 - **Why:** SQLite reports `FOREIGN KEY constraint failed` without naming the constraint, so `ecto_sqlite3` cannot map it and Ecto would raise instead of returning an error. Trade-off: a small race between check and write, which the foreign key still catches.
 - **Agent's role:** the agent first wrote the Ecto constraint version, then read the adapter source, found the unnamed error, and switched before any test ran.
+- **Commits:** `8dc96d8`
+- **Looking back:**
+
+---
+
+### D6. Skill levels as an integer-backed Ecto.Enum
+
+- **When:** day 4
+- **Area:** data
+- **Context:** a profile stores how well someone knows each skill. Gap analysis will compare that level with the level a goal needs, and learning time depends on the difference.
+- **Options considered:** free text; a plain integer from 1 to 5; a string enum; `Ecto.Enum` mapping atoms to integers.
+- **Choice:** `Ecto.Enum` with `aware: 1` to `expert: 5`, plus `ProfileSkill.rank/1` for the number.
+- **Why:** code and forms use readable atoms, invalid levels are rejected by the cast, and the database stores numbers that sort and subtract. Trade-off: adding a level in the middle later means a data migration.
+- **Agent's role:** the agent chose the five named levels and added a level meter to the profile page.
+- **Commits:**
+- **Looking back:**
+
+---
+
+### D7. No accounts: profiles are open records
+
+- **When:** day 4
+- **Area:** architecture
+- **Context:** the service needs several developers' profiles for the demo, and judges must run it locally in minutes.
+- **Options considered:** `mix phx.gen.auth` with users owning profiles; no authentication, with profiles as plain records anyone running the app can open.
+- **Choice:** no authentication. The home page lists profiles and each has its own URL.
+- **Why:** the five capabilities are about learning paths, not sign-in, and auth would add screens to the three-minute video and code to review. Trade-off: not deployable for real users as is; adding `phx.gen.auth` later would put a `user_id` on profiles.
+- **Agent's role:** the agent made this call while building the profile pages and logged it here so I could review or overrule it.
 - **Commits:**
 - **Looking back:**
 

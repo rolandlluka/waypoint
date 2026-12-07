@@ -133,6 +133,9 @@ defmodule WaypointWeb.SkillLive.Index do
       {:error, :has_children} ->
         {:noreply, put_flash(socket, :error, "Remove the skills under #{skill.name} first.")}
 
+      {:error, :in_use} ->
+        {:noreply, put_flash(socket, :error, "#{skill.name} is in a profile, so it stays.")}
+
       {:error, :graph_skill} ->
         {:noreply, put_flash(socket, :error, "Skills from the starter kit can't be removed.")}
     end

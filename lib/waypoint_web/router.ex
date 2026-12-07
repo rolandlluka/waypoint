@@ -18,6 +18,12 @@ defmodule WaypointWeb.Router do
     pipe_through :browser
 
     get "/", PageController, :home
+
+    live "/profiles", ProfileLive.Index, :index
+    live "/profiles/new", ProfileLive.Form, :new
+    live "/profiles/:id", ProfileLive.Show, :show
+    live "/profiles/:id/edit", ProfileLive.Form, :edit
+
     live "/skills", SkillLive.Index, :index
   end
 
