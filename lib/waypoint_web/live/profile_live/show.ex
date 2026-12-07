@@ -34,6 +34,8 @@ defmodule WaypointWeb.ProfileLive.Show do
         </:actions>
       </.header>
 
+      <.profile_tabs profile={@profile} active={:profile} />
+
       <section id="goal" class="rounded-box border border-base-300 p-4">
         <div class="flex items-center gap-2">
           <.goal_kind_badge kind={@profile.goal_kind} />

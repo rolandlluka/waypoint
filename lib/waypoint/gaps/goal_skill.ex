@@ -1,0 +1,40 @@
+defmodule Waypoint.Gaps.GoalSkill do
+  @moduledoc """
+  A skill a profile's goal needs, and the level it needs it at.
+
+  `origin` records where the target came from: `:goal` when it was found in
+  the goal through the skill graph, `:user` when someone added it by hand.
+  """
+
+  use Ecto.Schema
+  import Ecto.Changeset
+
+  alias Waypoint.Profiles.{Profile, ProfileSkill}
+  alias Waypoint.Taxonomy.Skill
+
+  schema "goal_skills" do
+    field :level, Ecto.Enum, values: ProfileSkill.level_mappings()
+    field :origin, Ecto.Enum, values: [:goal, :user]
+
+    belongs_to :profile, Profile
+    belongs_to :skill, Skill
+
+    timestamps(type: :utc_datetime)
+  end
+
+  def changeset(goal_skill, attrs) do
+    goal_skill
+    |> cast(attrs, [:skill_id, :level])
+    |> validate_required([:skill_id, :level])
+    |> unique_constraint([:profile_id, :skill_id],
+      error_key: :skill_id,
+      message: "is already a target"
+    )
+  end
+
+  def level_changeset(goal_skill, attrs) do
+    goal_skill
+    |> cast(attrs, [:level])
+    |> validate_required([:level])
+  end
+end

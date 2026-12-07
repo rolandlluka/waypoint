@@ -27,6 +27,9 @@ defmodule Waypoint.Profiles.ProfileSkill do
   @doc "Level names in order, lowest first."
   def levels, do: Keyword.keys(@levels)
 
+  @doc "Level names with their stored numbers, for other schemas that store a level."
+  def level_mappings, do: @levels
+
   @doc "The numeric rank of a level, from 1 for `:aware` to 5 for `:expert`."
   def rank(level), do: Keyword.fetch!(@levels, level)
 

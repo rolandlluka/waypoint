@@ -93,7 +93,7 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Choice:** `Ecto.Enum` with `aware: 1` to `expert: 5`, plus `ProfileSkill.rank/1` for the number.
 - **Why:** code and forms use readable atoms, invalid levels are rejected by the cast, and the database stores numbers that sort and subtract. Trade-off: adding a level in the middle later means a data migration.
 - **Agent's role:** the agent chose the five named levels and added a level meter to the profile page.
-- **Commits:**
+- **Commits:** `77cd80a`
 - **Looking back:**
 
 ---
@@ -107,6 +107,34 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Choice:** no authentication. The home page lists profiles and each has its own URL.
 - **Why:** the five capabilities are about learning paths, not sign-in, and auth would add screens to the three-minute video and code to review. Trade-off: not deployable for real users as is; adding `phx.gen.auth` later would put a `user_id` on profiles.
 - **Agent's role:** the agent made this call while building the profile pages and logged it here so I could review or overrule it.
+- **Commits:** `77cd80a`
+- **Looking back:**
+
+---
+
+### D8. Goal targets stored per profile, found by a rule-based matcher
+
+- **When:** day 4
+- **Area:** architecture
+- **Context:** gap analysis must start from the skill graph, and the user must be able to add and remove skills. Goals are free text such as "Backend developer on an Elixir and Phoenix team".
+- **Options considered:** recompute targets from the goal on every view; store targets per profile and fill them from the goal on request; let an LLM pick the targets from the start.
+- **Choice:** a `goal_skills` table with a target level and an `origin` (`:goal` or `:user`). "Find skills in goal" runs a pure `GoalMatcher` that matches skill names, a few aliases and role words ("backend"), then adds ancestors, and for a new stack the subtree below. It only adds what is not a target yet.
+- **Why:** stored targets survive edits: a removed skill stays removed and a raised level stays raised. The matcher needs no network, so it is the baseline the LLM feature will improve on and the fallback when the LLM fails. Trade-off: it only sees skill names in the goal title; reading the free-text details is left to the LLM.
+- **Agent's role:** the agent designed the matcher rules and the table. It considered matching the goal details too and decided against it before writing the code, because details often name skills the developer is leaving behind ("moving from PHP").
+- **Commits:**
+- **Looking back:**
+
+---
+
+### D9. A known child skill covers its parent; a known sibling speeds learning
+
+- **When:** day 4
+- **Area:** domain
+- **Context:** the challenge suggests telling developers what they can skip. The demo profile knows MySQL but not "SQL", and knows Vue.js but not React.js.
+- **Options considered:** compare only exact skills; credit a parent from known children; also credit siblings as if they were the same skill.
+- **Choice:** a known descendant covers its ancestor up to `:working` and is shown as "Covered by MySQL, skip the basics". A known sibling at `:working` or above does not count as the skill, but is shown as "Builds on Vue.js" for the learning path to shorten.
+- **Why:** knowing MySQL well means knowing SQL basics, but not SQL at an expert level, hence the cap. Siblings share ideas, not the skill itself. Trade-off: the cap and the sibling rule are guesses that the LLM or the user may need to override.
+- **Agent's role:** the agent proposed both rules and the cap while writing the analysis; the tests pin each rule down.
 - **Commits:**
 - **Looking back:**
 

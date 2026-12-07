@@ -3,11 +3,46 @@ defmodule WaypointWeb.ProfileComponents do
   Small pieces of UI shared by the profile pages.
   """
 
-  use Phoenix.Component
+  use WaypointWeb, :html
 
   alias Waypoint.Profiles.{Profile, ProfileSkill}
 
   @goal_kind_labels %{role: "Role", project: "Project", stack: "New stack"}
+
+  attr :profile, :map, required: true
+  attr :active, :atom, values: [:profile, :gaps], required: true
+
+  def profile_tabs(assigns) do
+    ~H"""
+    <nav id="profile-tabs" class="flex gap-1 border-b border-base-300 text-sm">
+      <.tab navigate={~p"/profiles/#{@profile}"} active={@active == :profile}>Profile</.tab>
+      <.tab navigate={~p"/profiles/#{@profile}/gaps"} active={@active == :gaps}>
+        Gap analysis
+      </.tab>
+    </nav>
+    """
+  end
+
+  attr :navigate, :string, required: true
+  attr :active, :boolean, default: false
+  slot :inner_block, required: true
+
+  defp tab(assigns) do
+    ~H"""
+    <.link
+      navigate={@navigate}
+      class={[
+        "-mb-px border-b-2 px-3 py-2 transition",
+        if(@active,
+          do: "border-primary font-medium text-primary",
+          else: "border-transparent opacity-70 hover:opacity-100"
+        )
+      ]}
+    >
+      {render_slot(@inner_block)}
+    </.link>
+    """
+  end
 
   attr :kind, :atom, required: true
 

@@ -33,6 +33,9 @@ defmodule Waypoint.Taxonomy do
     |> filter_outline(Skill.slugify(query))
   end
 
+  @doc "The whole skill graph indexed for lookups."
+  def tree, do: Tree.new(list_skills())
+
   @doc "Counts skills per source, for example `%{graph: 100, custom: 4}`."
   def count_by_source do
     counts =
@@ -59,16 +62,20 @@ defmodule Waypoint.Taxonomy do
   Removes a skill a user added.
 
   Skills from the starter kit's graph, skills that still have children and
-  skills someone has in their profile are kept.
+  skills a profile has or aims for are kept.
   """
   def delete_custom_skill(%Skill{source: :graph}), do: {:error, :graph_skill}
 
   def delete_custom_skill(%Skill{id: id} = skill) do
     cond do
       Repo.exists?(from s in Skill, where: s.parent_id == ^id) -> {:error, :has_children}
-      Repo.exists?(from ps in "profile_skills", where: ps.skill_id == ^id) -> {:error, :in_use}
+      referenced?("profile_skills", id) or referenced?("goal_skills", id) -> {:error, :in_use}
       true -> Repo.delete(skill)
     end
+  end
+
+  defp referenced?(table, skill_id) do
+    Repo.exists?(from r in table, where: r.skill_id == ^skill_id)
   end
 
   @doc """

@@ -23,6 +23,7 @@ defmodule WaypointWeb.Router do
     live "/profiles/new", ProfileLive.Form, :new
     live "/profiles/:id", ProfileLive.Show, :show
     live "/profiles/:id/edit", ProfileLive.Form, :edit
+    live "/profiles/:id/gaps", ProfileLive.Gaps, :index
 
     live "/skills", SkillLive.Index, :index
   end

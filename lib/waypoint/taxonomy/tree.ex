@@ -4,7 +4,13 @@ defmodule Waypoint.Taxonomy.Tree do
 
   Works on any map or struct with `:id`, `:name` and `:parent_id`, so the same
   code orders raw JSON entries on import and `Skill` structs for display.
+
+  `new/1` indexes the nodes once for lookups such as `ancestors/2`.
   """
+
+  defstruct by_id: %{}, children: %{}
+
+  @type t :: %__MODULE__{by_id: %{integer() => map()}, children: %{integer() => [map()]}}
 
   @type entry :: %{
           id: integer(),
@@ -40,6 +46,62 @@ defmodule Waypoint.Taxonomy.Tree do
       [] -> {:ok, ordered}
       unreachable -> {:error, {:unreachable, unreachable |> Enum.map(& &1.id) |> Enum.sort()}}
     end
+  end
+
+  @spec new([map()]) :: t()
+  def new(nodes) do
+    %__MODULE__{
+      by_id: Map.new(nodes, &{&1.id, &1}),
+      children: Enum.group_by(nodes, & &1.parent_id)
+    }
+  end
+
+  @spec fetch(t(), integer()) :: {:ok, map()} | :error
+  def fetch(%__MODULE__{by_id: by_id}, id), do: Map.fetch(by_id, id)
+
+  @spec nodes(t()) :: [map()]
+  def nodes(%__MODULE__{by_id: by_id}), do: Map.values(by_id)
+
+  @doc "The chain of parents of a node, nearest first."
+  @spec ancestors(t(), integer()) :: [map()]
+  def ancestors(%__MODULE__{} = tree, id), do: climb(tree, id, MapSet.new([id]))
+
+  @doc "Every node below a node, each with its distance: 1 for children, 2 for grandchildren."
+  @spec descendants(t(), integer()) :: [{map(), pos_integer()}]
+  def descendants(%__MODULE__{children: children} = tree, id) do
+    descend(tree, Map.get(children, id, []), 1)
+  end
+
+  @doc "Nodes that share a parent with the given node. Roots have no siblings."
+  @spec siblings(t(), integer()) :: [map()]
+  def siblings(%__MODULE__{} = tree, id) do
+    case fetch(tree, id) do
+      {:ok, %{parent_id: nil}} ->
+        []
+
+      {:ok, %{parent_id: parent_id}} ->
+        tree.children |> Map.get(parent_id, []) |> Enum.reject(&(&1.id == id))
+
+      :error ->
+        []
+    end
+  end
+
+  defp climb(tree, id, seen) do
+    with {:ok, %{parent_id: parent_id}} when not is_nil(parent_id) <- fetch(tree, id),
+         false <- MapSet.member?(seen, parent_id),
+         {:ok, parent} <- fetch(tree, parent_id) do
+      [parent | climb(tree, parent_id, MapSet.put(seen, parent_id))]
+    else
+      _ -> []
+    end
+  end
+
+  defp descend(_tree, [], _distance), do: []
+
+  defp descend(tree, nodes, distance) do
+    next = Enum.flat_map(nodes, &Map.get(tree.children, &1.id, []))
+    Enum.map(nodes, &{&1, distance}) ++ descend(tree, next, distance + 1)
   end
 
   defp walk(nodes, children, path) do

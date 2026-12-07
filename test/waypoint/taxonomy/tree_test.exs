@@ -47,4 +47,37 @@ defmodule Waypoint.Taxonomy.TreeTest do
       assert {:error, {:unreachable, [2, 3, 4]}} = Tree.parents_first(nodes)
     end
   end
+
+  describe "lookups" do
+    setup do
+      tree =
+        Tree.new([
+          node(1, "JavaScript"),
+          node(2, "Node.js", 1),
+          node(3, "Next.js", 2),
+          node(4, "React.js", 1),
+          node(5, "CSS")
+        ])
+
+      %{tree: tree}
+    end
+
+    test "ancestors/2 lists parents nearest first", %{tree: tree} do
+      assert [%{id: 2}, %{id: 1}] = Tree.ancestors(tree, 3)
+      assert Tree.ancestors(tree, 1) == []
+      assert Tree.ancestors(tree, 99) == []
+    end
+
+    test "descendants/2 gives each node with its distance", %{tree: tree} do
+      assert [{%{id: 2}, 1}, {%{id: 4}, 1}, {%{id: 3}, 2}] =
+               Enum.sort_by(Tree.descendants(tree, 1), fn {node, distance} ->
+                 {distance, node.id}
+               end)
+    end
+
+    test "siblings/2 shares a parent, roots have none", %{tree: tree} do
+      assert [%{id: 4}] = Tree.siblings(tree, 2)
+      assert Tree.siblings(tree, 1) == []
+    end
+  end
 end
