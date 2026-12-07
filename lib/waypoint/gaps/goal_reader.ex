@@ -1,8 +1,8 @@
 defmodule Waypoint.Gaps.GoalReader do
   @moduledoc """
-  Asks Claude to read a developer's goal, including the free-text details
-  that `GoalMatcher` ignores, and pick target skills from the skill graph,
-  each with a level and a one-sentence reason.
+  Asks Claude to read a developer's goal and its free-text details, which
+  `GoalMatcher` only scans for skill names, and pick target skills from the
+  skill graph, each with a level and a one-sentence reason.
 
   The reply schema lists the graph's skill names, so Claude cannot answer
   with a skill outside the graph. `parse/2` checks every suggestion again

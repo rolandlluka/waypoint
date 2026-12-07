@@ -15,7 +15,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 ## Decisions
 
 ### D1. Phoenix LiveView as the interface
-
 - **When:** day 4 · **Area:** interface
 - **Context:** the demo video must show five capabilities in three minutes, and progress has to visibly change as steps are done.
 - **Options considered:** JSON API with curl in the video; CLI with escript; Phoenix LiveView.
@@ -26,7 +25,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Looking back:**
 
 ### D2. SQLite instead of PostgreSQL
-
 - **When:** day 4 · **Area:** data
 - **Context:** judges must be able to run the service locally from the README.
 - **Options considered:** PostgreSQL (Phoenix default) with Docker Compose; SQLite via `ecto_sqlite3`.
@@ -37,7 +35,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Looking back:**
 
 ### D3. Agent rules in CLAUDE.md and a format hook
-
 - **When:** day 4 · **Area:** agent setup
 - **Context:** code written by the agent must read as idiomatic Elixir, stay free of needless comments, and keep the work log tied to commits.
 - **Options considered:** prompt the rules each session; keep them in `CLAUDE.md` on top of the generated `AGENTS.md`, with a hook for formatting.
@@ -48,7 +45,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Looking back:**
 
 ### D4. One skills table, graph ids as primary keys, custom skills alongside
-
 - **When:** day 4 · **Area:** data
 - **Context:** the starter kit's graph lacks Elixir, Phoenix, Ruby, Rust and other stacks, and the brief says skills can be added. Profiles and paths will point at skills, so ids must stay stable when the graph is re-imported.
 - **Options considered:** keep the graph in memory from the JSON and store custom skills in their own table; one table with our own ids and a `graph_id` column; one table using the graph's ids as primary keys and a `source` of `:graph` or `:custom`.
@@ -59,7 +55,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Looking back:**
 
 ### D5. Check skill references in the context, not with Ecto constraints
-
 - **When:** day 4 · **Area:** data
 - **Context:** a custom skill needs an existing parent, and a skill with children must not be removed. Ecto's `assoc_constraint` and `no_assoc_constraint` would normally turn the database's foreign key errors into changeset errors.
 - **Options considered:** rely on Ecto constraint mapping; check with a query in the context before writing, keeping the foreign key as a last guard.
@@ -70,7 +65,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Looking back:**
 
 ### D6. Skill levels as an integer-backed Ecto.Enum
-
 - **When:** day 4 · **Area:** data
 - **Context:** a profile stores how well someone knows each skill. Gap analysis will compare that level with the level a goal needs, and learning time depends on the difference.
 - **Options considered:** free text; a plain integer from 1 to 5; a string enum; `Ecto.Enum` mapping atoms to integers.
@@ -81,7 +75,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Looking back:**
 
 ### D7. No accounts: profiles are open records
-
 - **When:** day 4 · **Area:** architecture
 - **Context:** the service needs several developers' profiles for the demo, and judges must run it locally in minutes.
 - **Options considered:** `mix phx.gen.auth` with users owning profiles; no authentication, with profiles as plain records anyone running the app can open.
@@ -92,7 +85,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Looking back:**
 
 ### D8. Goal targets stored per profile, found by a rule-based matcher
-
 - **When:** day 4 · **Area:** architecture
 - **Context:** gap analysis must start from the skill graph, and the user must be able to add and remove skills. Goals are free text such as "Backend developer on an Elixir and Phoenix team".
 - **Options considered:** recompute targets from the goal on every view; store targets per profile and fill them from the goal on request; let an LLM pick the targets from the start.
@@ -103,7 +95,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Looking back:**
 
 ### D9. A known child skill covers its parent; a known sibling speeds learning
-
 - **When:** day 4 · **Area:** domain
 - **Context:** the challenge suggests telling developers what they can skip. The demo profile knows MySQL but not "SQL", and knows Vue.js but not React.js.
 - **Options considered:** compare only exact skills; credit a parent from known children; also credit siblings as if they were the same skill.
@@ -114,7 +105,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Looking back:**
 
 ### D10. A step is one level of one skill, ordered in a spiral
-
 - **When:** day 4 · **Area:** domain
 - **Context:** the learning path must show the steps to the goal in a sensible order. Some targets build on others (Phoenix on Elixir), and the brief mentions fitting learning into 20 minutes a day.
 - **Options considered:** one step per skill, ordered by the graph; one step per level, finishing each skill before the next; one step per level, with a rule tying a child skill to its parent.
@@ -125,7 +115,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Looking back:**
 
 ### D11. Fixed hours per level, scaled by experience and known siblings
-
 - **When:** day 4 · **Area:** domain
 - **Context:** each step needs an estimate, and the path needs an end date at the profile's daily minutes.
 - **Options considered:** ask the user to estimate each step; a fixed table of hours per level; let an LLM estimate every step.
@@ -136,7 +125,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Looking back:**
 
 ### D12. Finishing a step raises the skill in the profile
-
 - **When:** day 4 · **Area:** domain
 - **Context:** the progress check must tell what is done and what is next. Profile, gaps and path all describe the same skills, so a finished step has to show up in all three.
 - **Options considered:** keep "done" only on the step; raise the profile skill to the step's level when it is marked done.
@@ -147,7 +135,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Looking back:**
 
 ### D13. Behind is measured against a stored finish date; rebuilds keep finished steps
-
 - **When:** day 4 · **Area:** domain
 - **Context:** the brief asks what happens when the path changes, and the challenge page asks for a path that "still works after a day you missed".
 - **Options considered:** schedule from the date the path was built and highlight overdue steps; always schedule the remaining steps from today and compare with a stored planned finish; recompute the whole path every day.
@@ -158,24 +145,42 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Looking back:**
 
 ### D14. Claude reads the goal and picks targets from the graph, with reasons
-
 - **When:** day 4 · **Area:** agent feature
 - **Context:** the rule-based matcher only sees skill names in the goal title. The free-text details ("moving from PHP", "the team runs PostgreSQL") are where an LLM can do real work, and the brief scores how well it works when the call fails.
 - **Options considered:** Claude writes the whole path; Claude re-orders the planner's path; Claude picks targets and levels from the graph, and the pure analysis and planner take it from there.
 - **Choice:** "Read goal with Claude" sends the graph, the profile and the goal to Claude Opus 5.5 with a JSON schema whose skill field lists the graph's names. `GoalReader.parse/2` checks every suggestion again, drops names outside the graph and bad levels, and stores the rest as targets with origin `:agent` and a one-sentence reason shown on the page. Any failure, or a reply with nothing usable, falls back to `GoalMatcher` with a banner saying why.
 - **Why:** the model does the judgement the rules can't, while gaps, steps, estimates and dates stay deterministic and tested. The schema makes invented skills impossible and the parser makes them harmless anyway. The goal text is treated as data in the prompt. Trade-off: Claude only adds targets that aren't there yet, so it never overrides levels someone set by hand.
 - **Agent's role:** I asked for Claude through the API with the key from the environment; the agent chose targets over path reordering, wrote the prompt, schema and parser, and kept the planner untouched.
-- **Commits:**
+- **Commits:** `ec850e2`
 - **Looking back:**
 
 ### D15. Every LLM call has a deadline, a breaker and a typed error
-
 - **When:** day 4 · **Area:** reliability
 - **Context:** an LLM call can be slow, rate limited, down, refused, cut off or malformed. A LiveView page must not hang or crash on any of these, and the demo must be able to show it.
 - **Options considered:** call Req inline from the LiveView; add a mocking library behind a behaviour; one `LLM` module that runs the call in a supervised task with a deadline, behind a circuit breaker, and returns `{:error, reason}` for every failure.
 - **Choice:** `LLM.request_json/2` runs `LLM.Anthropic` under `Task.Supervisor` with a 30-second deadline. A `Breaker` GenServer opens after three failures in a row and skips calls for a minute. Req retries 429, 5xx and 529 once. Refusals, `max_tokens` and non-JSON replies become errors with a plain-language message. The page calls it with `start_async`, so it shows "Reading goal..." and stays responsive. Tests stub the HTTP layer with `Req.Test`, so the real client, deadline and fallback all run without a network.
 - **Why:** failures are values, not exceptions, so the fallback is one `case` in the context. The breaker means a dead API costs one timeout, not one per click. Running without `ANTHROPIC_API_KEY` exercises the fallback for the video. Trade-off: there is no official Elixir SDK, so the request is built by hand against the documented HTTP API.
 - **Agent's role:** the agent designed the error handling and the breaker and tested each failure; it chose `Req.Test` over a mocking library to avoid a new dependency.
+- **Commits:** `ec850e2`
+- **Looking back:**
+
+### D16. Reading the goal again refreshes generated targets; edits are the user's
+- **When:** day 4 · **Area:** domain
+- **Context:** review found that after changing a goal from Elixir to Go, reading it again added Go but kept Elixir, which then stayed in rebuilt paths. Reading only ever added targets.
+- **Options considered:** clear all targets when the goal changes; keep adding and let the user prune; replace generated targets on each read and protect deliberate choices.
+- **Choice:** each read upserts the new picks, updates their levels and reasons, and removes `:goal` and `:agent` targets the new picks leave out. Targets added by hand, or whose level was changed, are `:user` and never touched. The banner names what was removed, and saving a changed goal opens the gap page with a prompt to read it again.
+- **Why:** the targets follow the current goal without losing anything the developer decided. Trade-off: a fallback read after a good Claude read replaces Claude's picks with the matcher's, which the banner says.
+- **Agent's role:** the agent chose replace-and-protect over clearing, and made a level change count as a deliberate choice.
+- **Commits:**
+- **Looking back:**
+
+### D17. The matcher reads the details too, skipping skills being left behind
+- **When:** day 4 · **Area:** agent feature
+- **Context:** D8 kept the matcher to the goal title. Review found that a generic title with "Use Elixir" in the details gave the fallback nothing to work with when Claude was down.
+- **Options considered:** keep title-only matching; match every skill in the details; match the details but skip spans that describe what the developer is leaving.
+- **Choice:** skills named in the details become `:working` targets with their ancestors. A span starting with "moving from", "coming from", "instead of", "leaving" and similar phrases is skipped up to the next "to", "into", "but" or sentence end, so "Moving from PHP to Elixir" targets Elixir only. Role words count only in the title.
+- **Why:** the fallback has to be useful on its own, and the leaving phrases are what made D8 avoid the details. Trade-off: a span with no "to" or full stop runs to the end of the sentence, so "instead of Python, use Go" skips Go too; Claude handles such phrasing better.
+- **Agent's role:** the agent wrote the phrase rule and checked that the demo profile's targets do not change.
 - **Commits:**
 - **Looking back:**
 

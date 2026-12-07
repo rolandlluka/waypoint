@@ -58,7 +58,17 @@ defmodule WaypointWeb.ProfileLiveTest do
       |> form("#profile-form", profile: %{goal_kind: "role", goal: "Staff engineer"})
       |> render_submit()
 
+      assert_redirect(view, ~p"/profiles/#{profile}/gaps")
       assert %{goal_kind: :role, goal: "Staff engineer"} = Profiles.get_profile!(profile.id)
+    end
+
+    test "returns to the profile when the goal is unchanged", %{conn: conn} do
+      profile = profile_fixture()
+      {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}/edit")
+
+      view |> form("#profile-form", profile: %{daily_minutes: 45}) |> render_submit()
+
+      assert_redirect(view, ~p"/profiles/#{profile}")
     end
   end
 

@@ -30,33 +30,39 @@ defmodule Waypoint.Gaps do
   end
 
   @doc """
-  Finds the skills the profile's goal needs in the skill graph and adds the
-  ones that are not targets yet. Returns the targets it added.
+  Finds the skills the profile's goal and details need with the rule-based
+  `GoalMatcher` and refreshes the generated targets to match, as
+  `read_goal/2` does. Returns the targets it added.
   """
   def suggest_targets(%Profile{} = profile) do
-    targets = GoalMatcher.targets(profile.goal_kind, profile.goal, Taxonomy.tree())
-    insert_new_targets(profile, targets, :goal)
+    with {:ok, %{added: added}} <- refresh_targets(profile, rule_targets(profile), :goal) do
+      {:ok, added}
+    end
   end
 
   @doc """
-  Has Claude read the goal and its details and adds the targets it picks,
-  each with a reason. When Claude is unavailable or its reply is unusable,
-  falls back to `suggest_targets/1` and says why.
+  Has Claude read the goal and its details and pick the targets, each with a
+  reason. When Claude is unavailable or its reply is unusable, falls back to
+  the rule-based `GoalMatcher` and says why.
 
-  Returns the targets added, where they came from, the names of suggestions
-  that were dropped, and the reason for falling back, if any. The profile
-  must have its `skills` loaded.
+  Either way the generated targets are refreshed: new picks are added, picks
+  that changed are updated, and generated targets the goal no longer needs
+  are removed. Targets the user added or re-levelled are left alone.
+
+  Returns the targets added and removed, where the picks came from, the
+  names of suggestions that were dropped, and the reason for falling back,
+  if any. The profile must have its `skills` loaded.
   """
   def read_goal(%Profile{} = profile, opts \\ []) do
     case GoalReader.read(profile, Taxonomy.tree(), opts) do
       {:ok, targets, dropped} ->
-        {:ok, added} = insert_new_targets(profile, targets, :agent)
-        {:ok, %{source: :agent, added: added, dropped: dropped, fallback_reason: nil}}
+        {:ok, changes} = refresh_targets(profile, targets, :agent)
+        {:ok, Map.merge(changes, %{source: :agent, dropped: dropped, fallback_reason: nil})}
 
       {:error, reason} ->
         Logger.info("Goal reader fell back to rules: #{inspect(reason)}")
-        {:ok, added} = suggest_targets(profile)
-        {:ok, %{source: :rules, added: added, dropped: [], fallback_reason: reason}}
+        {:ok, changes} = refresh_targets(profile, rule_targets(profile), :goal)
+        {:ok, Map.merge(changes, %{source: :rules, dropped: [], fallback_reason: reason})}
     end
   end
 
@@ -78,6 +84,10 @@ defmodule Waypoint.Gaps do
     end
   end
 
+  @doc """
+  Changes a target's level. The target then counts as the user's own choice,
+  so reading the goal again will not change or remove it.
+  """
   def update_target_level(%GoalSkill{} = goal_skill, attrs) do
     goal_skill
     |> GoalSkill.level_changeset(attrs)
@@ -97,31 +107,56 @@ defmodule Waypoint.Gaps do
 
   defdelegate summary(gaps), to: Analysis
 
-  defp insert_new_targets(profile, targets, origin) do
-    existing = profile |> list_targets() |> MapSet.new(& &1.skill_id)
+  defp rule_targets(profile) do
+    GoalMatcher.targets(profile.goal_kind, profile.goal, profile.goal_details, Taxonomy.tree())
+  end
+
+  defp refresh_targets(profile, picks, origin) do
+    Repo.transact(fn ->
+      current = list_targets(profile)
+
+      chosen =
+        for target <- current, target.origin == :user, into: MapSet.new(), do: target.skill_id
+
+      picks = Enum.reject(picks, &MapSet.member?(chosen, &1.skill.id))
+      picked = MapSet.new(picks, & &1.skill.id)
+
+      generated = Enum.reject(current, &(&1.origin == :user))
+      removed = Enum.reject(generated, &MapSet.member?(picked, &1.skill_id))
+      Repo.delete_all(from g in GoalSkill, where: g.id in ^Enum.map(removed, & &1.id))
+
+      upsert_targets(profile, picks, origin)
+
+      before = MapSet.new(generated, & &1.skill_id)
+
+      added =
+        profile
+        |> list_targets()
+        |> Enum.filter(&(&1.skill_id in picked and &1.skill_id not in before))
+
+      {:ok, %{added: added, removed: removed}}
+    end)
+  end
+
+  defp upsert_targets(profile, picks, origin) do
     now = DateTime.utc_now(:second)
 
     rows =
-      for %{skill: skill, level: level} = target <- targets,
-          not MapSet.member?(existing, skill.id) do
+      for %{skill: skill, level: level} = pick <- picks do
         %{
           profile_id: profile.id,
           skill_id: skill.id,
           level: level,
           origin: origin,
-          reason: Map.get(target, :reason),
+          reason: Map.get(pick, :reason),
           inserted_at: now,
           updated_at: now
         }
       end
 
-    {_count, added} =
-      Repo.insert_all(GoalSkill, rows,
-        on_conflict: :nothing,
-        conflict_target: [:profile_id, :skill_id],
-        returning: true
-      )
-
-    {:ok, Repo.preload(added, :skill)}
+    Repo.insert_all(GoalSkill, rows,
+      on_conflict: {:replace, [:level, :origin, :reason, :updated_at]},
+      conflict_target: [:profile_id, :skill_id]
+    )
   end
 end

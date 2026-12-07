@@ -109,9 +109,27 @@ defmodule WaypointWeb.ProfileLive.Form do
   end
 
   defp save_profile(socket, :edit, params) do
-    socket.assigns.profile
-    |> Profiles.update_profile(params)
-    |> after_save(socket, "Profile updated.")
+    before = socket.assigns.profile
+
+    case Profiles.update_profile(before, params) do
+      {:ok, profile} ->
+        if goal_changed?(before, profile) do
+          {:noreply,
+           socket
+           |> put_flash(:info, "Goal updated. Read it again to refresh the skills it needs.")
+           |> push_navigate(to: ~p"/profiles/#{profile}/gaps")}
+        else
+          after_save({:ok, profile}, socket, "Profile updated.")
+        end
+
+      error ->
+        after_save(error, socket, "Profile updated.")
+    end
+  end
+
+  defp goal_changed?(before, profile) do
+    Map.take(before, [:goal_kind, :goal, :goal_details]) !=
+      Map.take(profile, [:goal_kind, :goal, :goal_details])
   end
 
   defp after_save({:ok, profile}, socket, message) do

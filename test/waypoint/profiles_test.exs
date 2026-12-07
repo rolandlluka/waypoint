@@ -124,34 +124,31 @@ defmodule Waypoint.ProfilesTest do
       %{profile: profile_fixture(), php: Taxonomy.get_skill_by_name("PHP")}
     end
 
-    test "raise_skill_level/3 adds or raises, never lowers", %{profile: profile, php: php} do
-      assert {:ok, %ProfileSkill{level: :aware}} =
-               Profiles.raise_skill_level(profile, php.id, :aware)
-
-      assert {:ok, %ProfileSkill{level: :working}} =
-               Profiles.raise_skill_level(profile, php.id, :working)
-
-      assert {:ok, %ProfileSkill{level: :working}} =
-               Profiles.raise_skill_level(profile, php.id, :beginner)
+    test "raise_skill_level/3 adds or raises, never lowers, and says what changed", %{
+      profile: profile,
+      php: php
+    } do
+      assert {:ok, {:raised, nil}} = Profiles.raise_skill_level(profile, php.id, :aware)
+      assert {:ok, {:raised, :aware}} = Profiles.raise_skill_level(profile, php.id, :working)
+      assert {:ok, :unchanged} = Profiles.raise_skill_level(profile, php.id, :beginner)
+      assert [%ProfileSkill{level: :working}] = Profiles.get_profile!(profile.id).skills
     end
 
-    test "lower_skill_level/3 steps down only from that level", %{profile: profile, php: php} do
+    test "restore_skill_level/4 undoes a raise only while the level is unchanged", %{
+      profile: profile,
+      php: php
+    } do
       profile_skill_fixture(profile, php, %{level: :beginner})
 
       assert {:ok, %ProfileSkill{level: :beginner}} =
-               Profiles.lower_skill_level(profile, php.id, :working)
+               Profiles.restore_skill_level(profile, php.id, :working, :aware)
 
       assert {:ok, %ProfileSkill{level: :aware}} =
-               Profiles.lower_skill_level(profile, php.id, :beginner)
+               Profiles.restore_skill_level(profile, php.id, :beginner, :aware)
 
-      assert {:ok, _deleted} = Profiles.lower_skill_level(profile, php.id, :aware)
+      assert {:ok, _deleted} = Profiles.restore_skill_level(profile, php.id, :aware, nil)
       assert Profiles.get_profile!(profile.id).skills == []
     end
-  end
-
-  test "previous_level/1 steps down and stops below aware" do
-    assert ProfileSkill.previous_level(:working) == :beginner
-    assert ProfileSkill.previous_level(:aware) == nil
   end
 
   test "levels rank from aware to expert" do

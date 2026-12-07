@@ -48,6 +48,29 @@ defmodule Waypoint.PathsTest do
       assert {:error, :no_gaps} = Paths.build_path(profile)
     end
 
+    test "drops unfinished steps when no gaps are left", %{profile: profile} do
+      {:ok, %{steps: [first | _]}} = Paths.build_path(profile)
+      {:ok, _} = Paths.complete_step(profile, first)
+      for target <- Gaps.list_targets(profile), do: Gaps.remove_target(target)
+
+      assert {:ok, %{steps: [kept], diff: diff}} = Paths.build_path(reload(profile))
+      assert kept.id == first.id
+      assert length(diff.removed) == 5
+
+      for step <- Paths.list_steps(profile), do: {:ok, _} = Paths.reopen_step(profile, step)
+      assert {:ok, %{steps: []}} = Paths.build_path(reload(profile))
+    end
+
+    test "drops every step of a path nobody started when no gaps are left", %{
+      profile: profile
+    } do
+      {:ok, _} = Paths.build_path(profile)
+      for target <- Gaps.list_targets(profile), do: Gaps.remove_target(target)
+
+      assert {:ok, %{steps: [], diff: %{removed: [_ | _]}}} = Paths.build_path(reload(profile))
+      assert {:error, :no_gaps} = Paths.build_path(reload(profile))
+    end
+
     test "keeps finished steps first and replans the rest", %{profile: profile, elixir: elixir} do
       {:ok, %{steps: [first | _]}} = Paths.build_path(profile)
       {:ok, _} = Paths.complete_step(profile, first)
@@ -114,6 +137,34 @@ defmodule Waypoint.PathsTest do
 
       assert {:ok, %LearningStep{completed_at: nil}} = Paths.reopen_step(profile, done)
       assert level_of(profile, elixir) == nil
+    end
+
+    test "reopen_step/2 keeps a level the developer recorded themselves", %{
+      profile: profile,
+      elixir: elixir
+    } do
+      {:ok, %{steps: [first | _]}} = Paths.build_path(profile)
+      profile_skill_fixture(profile, elixir, %{level: :aware, years: 2})
+
+      {:ok, done} = Paths.complete_step(profile, first)
+      assert %LearningStep{raised_skill: false} = done
+
+      {:ok, _} = Paths.reopen_step(profile, done)
+      assert [%{level: :aware, years: 2}] = reload(profile).skills
+    end
+
+    test "reopen_step/2 puts back the level the skill had before", %{
+      profile: profile,
+      elixir: elixir
+    } do
+      {:ok, %{steps: [_aware, beginner | _]}} = Paths.build_path(profile)
+      profile_skill_fixture(profile, elixir, %{level: :aware})
+
+      {:ok, done} = Paths.complete_step(profile, beginner)
+      assert level_of(profile, elixir) == :beginner
+
+      {:ok, _} = Paths.reopen_step(profile, done)
+      assert level_of(profile, elixir) == :aware
     end
 
     test "a path where every step is done is complete", %{profile: profile} do

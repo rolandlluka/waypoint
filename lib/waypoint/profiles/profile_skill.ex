@@ -33,14 +33,6 @@ defmodule Waypoint.Profiles.ProfileSkill do
   @doc "The numeric rank of a level, from 1 for `:aware` to 5 for `:expert`."
   def rank(level), do: Keyword.fetch!(@levels, level)
 
-  @doc "The level below, or `nil` below `:aware`."
-  def previous_level(level) do
-    case rank(level) do
-      1 -> nil
-      rank -> levels() |> Enum.at(rank - 2)
-    end
-  end
-
   def changeset(profile_skill, attrs) do
     profile_skill
     |> cast(attrs, [:skill_id, :level, :years])

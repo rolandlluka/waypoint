@@ -4,7 +4,9 @@ defmodule Waypoint.Gaps.GoalSkill do
 
   `origin` records where the target came from: `:goal` when the rule-based
   matcher found it in the goal, `:agent` when Claude picked it while reading
-  the goal, with its `reason`, and `:user` when someone added it by hand.
+  the goal, with its `reason`, and `:user` when someone added it by hand or
+  changed its level. Reading the goal again refreshes `:goal` and `:agent`
+  targets but never touches `:user` ones.
   """
 
   use Ecto.Schema
@@ -34,9 +36,13 @@ defmodule Waypoint.Gaps.GoalSkill do
     )
   end
 
+  @doc "Changes the level; a changed level makes the target the user's."
   def level_changeset(goal_skill, attrs) do
-    goal_skill
-    |> cast(attrs, [:level])
-    |> validate_required([:level])
+    changeset =
+      goal_skill
+      |> cast(attrs, [:level])
+      |> validate_required([:level])
+
+    if changed?(changeset, :level), do: put_change(changeset, :origin, :user), else: changeset
   end
 end

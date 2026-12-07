@@ -68,34 +68,41 @@ defmodule Waypoint.Profiles do
   def remove_skill(%ProfileSkill{} = profile_skill), do: Repo.delete(profile_skill)
 
   @doc """
-  Raises a skill to `level`, adding it if the profile lacks it.
+  Raises a skill to `level`, adding it if the profile lacks it. A level that
+  is already as high or higher is kept.
 
-  A level that is already as high or higher is kept.
+  Returns what changed, so the raise can be undone exactly: `:unchanged`, or
+  `{:raised, previous}` where `previous` is the old level, or `nil` when the
+  skill was added.
   """
   def raise_skill_level(%Profile{} = profile, skill_id, level) do
     case Repo.get_by(ProfileSkill, profile_id: profile.id, skill_id: skill_id) do
       nil ->
-        add_skill(profile, %{skill_id: skill_id, level: level})
+        with {:ok, _added} <- add_skill(profile, %{skill_id: skill_id, level: level}),
+             do: {:ok, {:raised, nil}}
 
       %ProfileSkill{level: current} = profile_skill ->
-        if ProfileSkill.rank(current) >= ProfileSkill.rank(level),
-          do: {:ok, profile_skill},
-          else: update_skill(profile_skill, %{level: level})
+        if ProfileSkill.rank(current) >= ProfileSkill.rank(level) do
+          {:ok, :unchanged}
+        else
+          with {:ok, _raised} <- update_skill(profile_skill, %{level: level}),
+               do: {:ok, {:raised, current}}
+        end
     end
   end
 
   @doc """
-  Undoes `raise_skill_level/3`: when the skill is at `level`, moves it one
-  level down, or removes it if `level` is `:aware`. Any other level is kept,
-  since the profile has changed since.
+  Undoes a raise from `raise_skill_level/3`: if the skill is still at
+  `level`, puts it back to `previous`, or removes it when `previous` is nil.
+  A skill someone has changed since is left alone.
   """
-  def lower_skill_level(%Profile{} = profile, skill_id, level) do
+  def restore_skill_level(%Profile{} = profile, skill_id, level, previous) do
     case Repo.get_by(ProfileSkill, profile_id: profile.id, skill_id: skill_id) do
+      %ProfileSkill{level: ^level} = profile_skill when is_nil(previous) ->
+        Repo.delete(profile_skill)
+
       %ProfileSkill{level: ^level} = profile_skill ->
-        case ProfileSkill.previous_level(level) do
-          nil -> Repo.delete(profile_skill)
-          below -> update_skill(profile_skill, %{level: below})
-        end
+        update_skill(profile_skill, %{level: previous})
 
       other ->
         {:ok, other}

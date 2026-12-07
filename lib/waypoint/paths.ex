@@ -56,16 +56,17 @@ defmodule Waypoint.Paths do
   @doc """
   Plans the path again from the profile's current gaps.
 
-  Finished steps are kept at the top; unfinished ones are replaced. The
-  planned finish date is reset, so being behind starts again from zero.
-  Returns the new steps and a `Diff` of what changed.
+  Finished steps are kept at the top; unfinished ones are replaced, or
+  dropped when no gaps are left. The planned finish date is reset, so being
+  behind starts again from zero. Returns the new steps and a `Diff` of what
+  changed, or `{:error, :no_gaps}` when there is no path and nothing to plan.
   """
   def build_path(%Profile{} = profile, opts \\ []) do
     today = today(opts)
     {done, pending} = profile |> list_steps() |> Enum.split_with(&LearningStep.done?/1)
 
     case plan(profile) do
-      [] when done == [] ->
+      [] when done == [] and pending == [] ->
         {:error, :no_gaps}
 
       planned ->
@@ -97,7 +98,8 @@ defmodule Waypoint.Paths do
 
   @doc """
   Marks a step done and raises the profile's skill to the step's level, so
-  gaps and future rebuilds see the progress.
+  gaps and future rebuilds see the progress. The step remembers whether it
+  raised the skill, and from which level.
   """
   def complete_step(profile, step, opts \\ [])
 
@@ -105,26 +107,43 @@ defmodule Waypoint.Paths do
     now = Keyword.get_lazy(opts, :now, fn -> DateTime.utc_now(:second) end)
 
     Repo.transact(fn ->
-      with {:ok, step} <- step |> Ecto.Changeset.change(completed_at: now) |> Repo.update(),
-           {:ok, _profile_skill} <- Profiles.raise_skill_level(profile, step.skill_id, step.level) do
-        {:ok, step}
+      with {:ok, change} <- Profiles.raise_skill_level(profile, step.skill_id, step.level) do
+        {raised?, before} =
+          case change do
+            :unchanged -> {false, nil}
+            {:raised, before} -> {true, before}
+          end
+
+        step
+        |> Ecto.Changeset.change(completed_at: now, raised_skill: raised?, level_before: before)
+        |> Repo.update()
       end
     end)
   end
 
   def complete_step(_profile, %LearningStep{} = step, _opts), do: {:ok, step}
 
-  @doc "Marks a finished step as not done and takes back the level it gave."
+  @doc """
+  Marks a finished step as not done and takes back the level it gave, if
+  finishing it raised the skill and nobody has changed the skill since.
+  """
   def reopen_step(%Profile{} = profile, %LearningStep{completed_at: %DateTime{}} = step) do
     Repo.transact(fn ->
-      with {:ok, step} <- step |> Ecto.Changeset.change(completed_at: nil) |> Repo.update(),
-           {:ok, _} <- Profiles.lower_skill_level(profile, step.skill_id, step.level) do
-        {:ok, step}
+      with {:ok, _profile_skill} <- undo_raise(profile, step) do
+        step
+        |> Ecto.Changeset.change(completed_at: nil, raised_skill: false, level_before: nil)
+        |> Repo.update()
       end
     end)
   end
 
   def reopen_step(_profile, %LearningStep{} = step), do: {:ok, step}
+
+  defp undo_raise(profile, %LearningStep{raised_skill: true} = step) do
+    Profiles.restore_skill_level(profile, step.skill_id, step.level, step.level_before)
+  end
+
+  defp undo_raise(_profile, _step), do: {:ok, nil}
 
   defp replace_pending(profile, done, planned) do
     Repo.delete_all(

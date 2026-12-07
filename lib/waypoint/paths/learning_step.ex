@@ -5,6 +5,10 @@ defmodule Waypoint.Paths.LearningStep do
   `level` is the level the step reaches, `minutes` the estimated study time,
   `note` why the estimate is shorter, if it is, and `completed_at` when it was
   marked done.
+
+  `raised_skill` records whether finishing the step raised the profile's
+  skill, and `level_before` the level it had then, so reopening the step can
+  undo exactly that and nothing else.
   """
 
   use Ecto.Schema
@@ -18,6 +22,8 @@ defmodule Waypoint.Paths.LearningStep do
     field :minutes, :integer
     field :note, :string
     field :completed_at, :utc_datetime
+    field :raised_skill, :boolean, default: false
+    field :level_before, Ecto.Enum, values: ProfileSkill.level_mappings()
 
     belongs_to :profile, Profile
     belongs_to :skill, Skill

@@ -30,8 +30,8 @@ defmodule Waypoint.Gaps.GoalMatcherTest do
     %{tree: tree}
   end
 
-  defp targets(kind, goal, tree) do
-    for %{skill: skill, level: level} <- GoalMatcher.targets(kind, goal, tree),
+  defp targets(kind, goal, tree, details \\ nil) do
+    for %{skill: skill, level: level} <- GoalMatcher.targets(kind, goal, details, tree),
         into: %{},
         do: {skill.name, level}
   end
@@ -75,6 +75,28 @@ defmodule Waypoint.Gaps.GoalMatcherTest do
   end
 
   test "a goal naming nothing in the graph has no targets", %{tree: tree} do
-    assert GoalMatcher.targets(:role, "Become a better teammate", tree) == []
+    assert GoalMatcher.targets(:role, "Become a better teammate", nil, tree) == []
+  end
+
+  test "skills named in the details count, with their ancestors", %{tree: tree} do
+    assert targets(:project, "Build a booking tool", tree, "Use Phoenix and Docker.") == %{
+             "Phoenix" => :working,
+             "Elixir" => :working,
+             "Docker" => :working
+           }
+  end
+
+  test "skips skills the developer is leaving behind", %{tree: tree} do
+    details =
+      "Moving from Java to Elixir. Coming from a MySQL and Docker background, but we use Git."
+
+    assert targets(:project, "A side project", tree, details) == %{
+             "Elixir" => :working,
+             "Git" => :working
+           }
+  end
+
+  test "role words in the details are not treated as goals", %{tree: tree} do
+    assert targets(:project, "A side project", tree, "I work as a backend developer.") == %{}
   end
 end

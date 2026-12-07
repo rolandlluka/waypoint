@@ -86,7 +86,7 @@ defmodule WaypointWeb.ProfileLive.Gaps do
               :if={gap.origin == :user}
               class="rounded-full bg-base-200 px-2 py-0.5 text-xs opacity-80"
             >
-              added by hand
+              your choice
             </span>
             <span
               :if={gap.origin == :agent}
@@ -150,11 +150,8 @@ defmodule WaypointWeb.ProfileLive.Gaps do
     <div id="goal-reading" class="flex gap-3 rounded-box bg-primary/5 p-4 text-sm">
       <.icon name="hero-sparkles" class="size-5 shrink-0 text-primary" />
       <div>
-        <p :if={@result.added != []} class="font-medium">
-          Claude read the goal and added {length(@result.added)} {skills_word(@result.added)}.
-        </p>
-        <p :if={@result.added == []} class="font-medium">
-          Claude read the goal; every skill it picked is already a target.
+        <p class="font-medium">
+          Claude read the goal and {changes_text(@result)}.
         </p>
         <p :if={@result.dropped != []} id="goal-reading-dropped" class="opacity-80">
           It also named {Enum.join(@result.dropped, ", ")}, outside the skill graph, so Waypoint left {if(
@@ -177,7 +174,7 @@ defmodule WaypointWeb.ProfileLive.Gaps do
           Claude couldn't help this time: {LLM.describe_error(@result.fallback_reason)}.
         </p>
         <p id="goal-reading-fallback" class="opacity-80">
-          Waypoint matched skill names in the goal instead and {added_text(@result.added)}.
+          Waypoint matched skill names in the goal and details instead and {changes_text(@result)}.
           Try Claude again later, or add skills by hand.
         </p>
       </div>
@@ -188,8 +185,17 @@ defmodule WaypointWeb.ProfileLive.Gaps do
   defp skills_word([_one]), do: "skill"
   defp skills_word(_many), do: "skills"
 
-  defp added_text([]), do: "found nothing that is not a target already"
-  defp added_text(added), do: "added #{length(added)} #{skills_word(added)}"
+  defp changes_text(%{added: [], removed: []}), do: "kept the targets as they were"
+
+  defp changes_text(%{added: added, removed: removed}) do
+    [
+      added != [] && "added #{length(added)} #{skills_word(added)}",
+      removed != [] &&
+        "removed #{Enum.map_join(removed, ", ", & &1.skill.name)}, which the goal no longer needs"
+    ]
+    |> Enum.filter(& &1)
+    |> Enum.join(" and ")
+  end
 
   attr :id, :string, required: true
   attr :count, :integer, required: true

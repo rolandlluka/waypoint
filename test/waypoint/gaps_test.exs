@@ -48,6 +48,73 @@ defmodule Waypoint.GapsTest do
       assert Enum.all?(added, &(&1.origin == :goal and is_nil(&1.reason)))
     end
 
+    test "a new goal replaces generated targets and keeps the user's", %{
+      profile: profile,
+      elixir: elixir
+    } do
+      {:ok, _} = Gaps.suggest_targets(profile)
+      git = Enum.find(Gaps.list_targets(profile), &(&1.skill.name == "Git"))
+      {:ok, _} = Gaps.update_target_level(git, %{level: "advanced"})
+      kotlin = Taxonomy.get_skill_by_name("Kotlin")
+      {:ok, _} = Gaps.add_target(profile, %{skill_id: kotlin.id, level: :beginner})
+
+      {:ok, profile} = Profiles.update_profile(profile, %{goal: "Go services"})
+
+      stub_claude_json(%{
+        "targets" => [
+          %{"skill" => "Golang", "level" => "working", "reason" => "The new goal."},
+          %{"skill" => "Git", "level" => "beginner", "reason" => "Version control."}
+        ]
+      })
+
+      assert {:ok, %{added: [%{skill: %{name: "Golang"}}], removed: removed}} =
+               Gaps.read_goal(Profiles.get_profile!(profile.id))
+
+      assert elixir.id in Enum.map(removed, & &1.skill_id)
+
+      assert profile |> Gaps.list_targets() |> Map.new(&{&1.skill.name, {&1.level, &1.origin}}) ==
+               %{
+                 "Git" => {:advanced, :user},
+                 "Kotlin" => {:beginner, :user},
+                 "Golang" => {:working, :agent}
+               }
+    end
+
+    test "reading the same goal again updates picks without adding them twice", %{
+      profile: profile
+    } do
+      reply = fn level ->
+        %{"targets" => [%{"skill" => "Elixir", "level" => level, "reason" => "Core."}]}
+      end
+
+      stub_claude_json(reply.("working"))
+      {:ok, %{added: [_elixir]}} = Gaps.read_goal(Profiles.get_profile!(profile.id))
+
+      stub_claude_json(reply.("advanced"))
+
+      assert {:ok, %{added: [], removed: []}} =
+               Gaps.read_goal(Profiles.get_profile!(profile.id))
+
+      assert [%{level: :advanced, origin: :agent}] = Gaps.list_targets(profile)
+    end
+
+    @tag :capture_log
+    test "the fallback finds skills named only in the details", %{elixir: elixir} do
+      profile =
+        profile_fixture(%{
+          goal_kind: :project,
+          goal: "Build an internal tool",
+          goal_details: "Moving from PHP. Use Elixir."
+        })
+
+      stub_claude_status(503)
+
+      assert {:ok, %{source: :rules, added: [%{skill_id: skill_id}]}} =
+               Gaps.read_goal(Profiles.get_profile!(profile.id))
+
+      assert skill_id == elixir.id
+    end
+
     test "falls back when Claude picks nothing from the graph", %{profile: profile} do
       stub_claude_json(%{"targets" => []})
 
@@ -98,6 +165,13 @@ defmodule Waypoint.GapsTest do
 
       assert {:error, changeset} = Gaps.add_target(profile, %{skill_id: -1, level: :working})
       assert "does not exist" in errors_on(changeset).skill_id
+    end
+
+    test "a changed level makes a generated target the user's", %{profile: profile} do
+      {:ok, [target | _]} = Gaps.suggest_targets(profile)
+
+      assert {:ok, %GoalSkill{origin: :user}} =
+               Gaps.update_target_level(target, %{level: "expert"})
     end
 
     test "update_target_level/2 and remove_target/1", %{profile: profile, elixir: elixir} do
