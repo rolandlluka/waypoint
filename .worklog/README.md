@@ -23,7 +23,7 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Choice:** Phoenix LiveView.
 - **Why:** state changes render live without writing a JS client, and LiveView is the idiomatic Elixir way to build an interactive UI. Trade-off: more generated code to keep tidy than an API.
 - **Agent's role:** I chose the interface; the agent ran `mix phx.new` and committed its output untouched so later diffs show only our own work.
-- **Commits:**
+- **Commits:** `e9e4172`
 - **Looking back:**
 
 ---
@@ -37,6 +37,20 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Choice:** SQLite.
 - **Why:** `mix setup` is the only step needed, with no database server or Docker. The data is small and single-user. Trade-off: no concurrent writers at scale, which this service does not need.
 - **Agent's role:** I picked the database; the agent generated the app with `--database sqlite3`.
+- **Commits:** `e9e4172`
+- **Looking back:**
+
+---
+
+### D3. Agent rules in CLAUDE.md and a format hook
+
+- **When:** day 4
+- **Area:** agent setup
+- **Context:** code written by the agent must read as idiomatic Elixir, stay free of needless comments, and keep the work log tied to commits.
+- **Options considered:** prompt the rules each session; keep them in `CLAUDE.md` on top of the generated `AGENTS.md`, with a hook for formatting.
+- **Choice:** `CLAUDE.md` imports Phoenix's `AGENTS.md` and adds project rules; a PostToolUse hook runs `mix format` on every Elixir file the agent writes.
+- **Why:** rules in the repo apply to every session and are visible to reviewers. Formatting by hook means it never depends on the agent remembering.
+- **Agent's role:** the agent wrote the files and tested the hook script; I set the rules on comments, commits and step-by-step work.
 - **Commits:**
 - **Looking back:**
 
