@@ -36,7 +36,7 @@ Claude is optional. To let it read goals, set an API key in the environment befo
 export ANTHROPIC_API_KEY=your-key
 ```
 
-`ANTHROPIC_MODEL` overrides the model (default `claude-opus-5-5`). The key is read from the environment only and is never written to the database or logs.
+Or put the line `ANTHROPIC_API_KEY=your-key` in a `.env` file in the project folder. Git ignores it, and in development the server reads it at start; a variable already set in the environment wins. `ANTHROPIC_MODEL` overrides the model (default `claude-opus-5-5`). The key is never written to the database or logs.
 
 The fallback is easy to see:
 

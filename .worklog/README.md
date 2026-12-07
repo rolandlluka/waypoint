@@ -192,7 +192,7 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Choice:** `agent-logs/export.exs`, a dependency-free Elixir script, keeps each user and assistant message with its text, tool calls and results, drops API requests, telemetry, injected reminders, thinking and images, then redacts home and temp paths, project folder names, emails, UUIDs, API keys, the username and an optional list of extra words kept outside the repo.
 - **Why:** reviewers get every prompt, decision and command in order, and nothing private rides along in fields nobody reads. Trade-off: it is a curated view, not the raw file, and checking the output showed the list of words needs care, because a check that types a word also puts it in the log.
 - **Agent's role:** the agent inspected the raw log, wrote the exporter and verified the output with pattern scans that read the words from a file rather than the command line.
-- **Commits:**
+- **Commits:** `3ad5ae6`
 
 ---
 
