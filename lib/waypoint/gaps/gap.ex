@@ -6,6 +6,7 @@ defmodule Waypoint.Gaps.Gap do
     * `credit` - `{level, skill}` when a more specific skill the profile knows
       covers this one, for example MySQL covering SQL, capped at `:working`
     * `status` - `:missing`, `:partial` or `:met`, from the better of the two
+    * `reason` - why Claude picked the target, when it did
     * `transfer_from` - known skills that share a parent with this one, so
       learning it should go faster
   """
@@ -18,6 +19,7 @@ defmodule Waypoint.Gaps.Gap do
     :skill,
     :target,
     :origin,
+    :reason,
     :current,
     :credit,
     :status,

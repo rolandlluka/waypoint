@@ -11,6 +11,16 @@ config :waypoint,
   ecto_repos: [Waypoint.Repo],
   generators: [timestamp_type: :utc_datetime]
 
+config :waypoint, Waypoint.LLM, timeout: :timer.seconds(30)
+
+config :waypoint, Waypoint.LLM.Anthropic,
+  model: "claude-opus-5-5",
+  effort: "low",
+  receive_timeout: :timer.seconds(25),
+  req_options: []
+
+config :waypoint, Waypoint.LLM.Breaker, threshold: 3, cool_off: :timer.seconds(60)
+
 # Configure the endpoint
 config :waypoint, WaypointWeb.Endpoint,
   url: [host: "localhost"],

@@ -14,8 +14,8 @@ defmodule Waypoint.Gaps.Analysis do
   Builds one `Gap` per target: missing first, then partial, then met, each
   group in skill graph order so prerequisites come before what builds on them.
 
-  `targets` need `:id`, `:skill`, `:level` and `:origin`; `profile_skills`
-  need `:skill_id` and `:level`.
+  `targets` need `:id`, `:skill`, `:level` and `:origin`, and may have a
+  `:reason`; `profile_skills` need `:skill_id` and `:level`.
   """
   @spec analyze([map()], [map()], Tree.t()) :: [Gap.t()]
   def analyze(targets, profile_skills, %Tree{} = tree) do
@@ -45,6 +45,7 @@ defmodule Waypoint.Gaps.Analysis do
       skill: target.skill,
       target: target.level,
       origin: target.origin,
+      reason: Map.get(target, :reason),
       current: Map.get(known, target.skill.id),
       credit: credit(target.skill.id, known, tree),
       path: tree |> Tree.ancestors(target.skill.id) |> Enum.map(& &1.name) |> Enum.reverse(),

@@ -6,8 +6,10 @@ defmodule Waypoint.Gaps do
 
   import Ecto.Query
 
+  require Logger
+
   alias Waypoint.Repo
-  alias Waypoint.Gaps.{Analysis, GoalMatcher, GoalSkill}
+  alias Waypoint.Gaps.{Analysis, GoalMatcher, GoalReader, GoalSkill}
   alias Waypoint.Profiles.Profile
   alias Waypoint.Taxonomy
 
@@ -32,31 +34,30 @@ defmodule Waypoint.Gaps do
   ones that are not targets yet. Returns the targets it added.
   """
   def suggest_targets(%Profile{} = profile) do
-    existing = profile |> list_targets() |> MapSet.new(& &1.skill_id)
-    now = DateTime.utc_now(:second)
+    targets = GoalMatcher.targets(profile.goal_kind, profile.goal, Taxonomy.tree())
+    insert_new_targets(profile, targets, :goal)
+  end
 
-    rows =
-      for %{skill: skill, level: level} <-
-            GoalMatcher.targets(profile.goal_kind, profile.goal, Taxonomy.tree()),
-          not MapSet.member?(existing, skill.id) do
-        %{
-          profile_id: profile.id,
-          skill_id: skill.id,
-          level: level,
-          origin: :goal,
-          inserted_at: now,
-          updated_at: now
-        }
-      end
+  @doc """
+  Has Claude read the goal and its details and adds the targets it picks,
+  each with a reason. When Claude is unavailable or its reply is unusable,
+  falls back to `suggest_targets/1` and says why.
 
-    {_count, added} =
-      Repo.insert_all(GoalSkill, rows,
-        on_conflict: :nothing,
-        conflict_target: [:profile_id, :skill_id],
-        returning: true
-      )
+  Returns the targets added, where they came from, the names of suggestions
+  that were dropped, and the reason for falling back, if any. The profile
+  must have its `skills` loaded.
+  """
+  def read_goal(%Profile{} = profile, opts \\ []) do
+    case GoalReader.read(profile, Taxonomy.tree(), opts) do
+      {:ok, targets, dropped} ->
+        {:ok, added} = insert_new_targets(profile, targets, :agent)
+        {:ok, %{source: :agent, added: added, dropped: dropped, fallback_reason: nil}}
 
-    {:ok, Repo.preload(added, :skill)}
+      {:error, reason} ->
+        Logger.info("Goal reader fell back to rules: #{inspect(reason)}")
+        {:ok, added} = suggest_targets(profile)
+        {:ok, %{source: :rules, added: added, dropped: [], fallback_reason: reason}}
+    end
   end
 
   def change_target(%GoalSkill{} = goal_skill, attrs \\ %{}) do
@@ -95,4 +96,32 @@ defmodule Waypoint.Gaps do
   end
 
   defdelegate summary(gaps), to: Analysis
+
+  defp insert_new_targets(profile, targets, origin) do
+    existing = profile |> list_targets() |> MapSet.new(& &1.skill_id)
+    now = DateTime.utc_now(:second)
+
+    rows =
+      for %{skill: skill, level: level} = target <- targets,
+          not MapSet.member?(existing, skill.id) do
+        %{
+          profile_id: profile.id,
+          skill_id: skill.id,
+          level: level,
+          origin: origin,
+          reason: Map.get(target, :reason),
+          inserted_at: now,
+          updated_at: now
+        }
+      end
+
+    {_count, added} =
+      Repo.insert_all(GoalSkill, rows,
+        on_conflict: :nothing,
+        conflict_target: [:profile_id, :skill_id],
+        returning: true
+      )
+
+    {:ok, Repo.preload(added, :skill)}
+  end
 end

@@ -2,6 +2,7 @@ defmodule WaypointWeb.ProfileGapsLiveTest do
   use WaypointWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Waypoint.ClaudeStubs
   import Waypoint.ProfilesFixtures
   import Waypoint.TaxonomyFixtures
 
@@ -16,15 +17,42 @@ defmodule WaypointWeb.ProfileGapsLiveTest do
     %{profile: profile, elixir: elixir}
   end
 
-  test "starts empty and finds skills in the goal", %{conn: conn, profile: profile} do
+  test "starts empty and adds the skills Claude reads in the goal", %{
+    conn: conn,
+    profile: profile
+  } do
+    stub_claude_json(%{
+      "targets" => [
+        %{"skill" => "Elixir", "level" => "working", "reason" => "The team writes Elixir."},
+        %{"skill" => "SQL", "level" => "working", "reason" => "MySQL already covers it."}
+      ]
+    })
+
     {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}/gaps")
     assert has_element?(view, "#gaps-empty")
 
-    view |> element("#suggest-targets") |> render_click()
+    view |> element("#read-goal") |> render_click()
+    render_async(view)
 
     sql = Gaps.list_targets(profile) |> Enum.find(&(&1.skill.name == "SQL"))
-    assert has_element?(view, "#gaps-#{sql.id}")
+    assert has_element?(view, "#goal-reading", "added 2 skills")
+    assert has_element?(view, "#reason-#{sql.id}", "MySQL already covers it.")
     assert has_element?(view, "#credit-#{sql.id}")
+  end
+
+  @tag :capture_log
+  test "falls back to matching the goal when Claude is down", %{conn: conn, profile: profile} do
+    stub_claude_status(529)
+    {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}/gaps")
+
+    view |> element("#read-goal") |> render_click()
+    render_async(view)
+
+    sql = Gaps.list_targets(profile) |> Enum.find(&(&1.skill.name == "SQL"))
+    assert has_element?(view, "#goal-reading", "the service is down")
+    assert has_element?(view, "#goal-reading-fallback", "added 5 skills")
+    assert has_element?(view, "#gaps-#{sql.id}")
+    refute has_element?(view, "#reason-#{sql.id}")
     assert has_element?(view, "#summary-missing", "4")
   end
 

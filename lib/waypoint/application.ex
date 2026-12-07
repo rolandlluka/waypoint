@@ -14,8 +14,8 @@ defmodule Waypoint.Application do
        repos: Application.fetch_env!(:waypoint, :ecto_repos), skip: skip_migrations?()},
       {DNSCluster, query: Application.get_env(:waypoint, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Waypoint.PubSub},
-      # Start a worker by calling: Waypoint.Worker.start_link(arg)
-      # {Waypoint.Worker, arg},
+      {Task.Supervisor, name: Waypoint.TaskSupervisor},
+      {Waypoint.LLM.Breaker, Application.fetch_env!(:waypoint, Waypoint.LLM.Breaker)},
       # Start to serve requests, typically the last entry
       WaypointWeb.Endpoint
     ]

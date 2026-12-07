@@ -23,6 +23,12 @@ end
 config :waypoint, WaypointWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
+if config_env() != :test do
+  config :waypoint, Waypoint.LLM.Anthropic,
+    api_key: System.get_env("ANTHROPIC_API_KEY"),
+    model: System.get_env("ANTHROPIC_MODEL", "claude-opus-5-5")
+end
+
 if config_env() == :dev do
   # Reload browser tabs when matching files change.
   config :waypoint, WaypointWeb.Endpoint,

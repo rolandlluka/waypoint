@@ -17,6 +17,12 @@ config :waypoint, WaypointWeb.Endpoint,
   secret_key_base: "81Mlr0wOD9pao8WCcny1RaoLcE5vKZtMIbBczC4+vHdmnXzeP93ee55gOyq0ltQW",
   server: false
 
+config :waypoint, Waypoint.LLM.Anthropic,
+  api_key: "test-key",
+  req_options: [plug: {Req.Test, Waypoint.LLM.Anthropic}, retry: false]
+
+config :waypoint, Waypoint.LLM.Breaker, threshold: 1_000_000
+
 # Print only warnings and errors during test
 config :logger, level: :warning
 

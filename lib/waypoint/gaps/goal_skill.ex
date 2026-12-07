@@ -2,8 +2,9 @@ defmodule Waypoint.Gaps.GoalSkill do
   @moduledoc """
   A skill a profile's goal needs, and the level it needs it at.
 
-  `origin` records where the target came from: `:goal` when it was found in
-  the goal through the skill graph, `:user` when someone added it by hand.
+  `origin` records where the target came from: `:goal` when the rule-based
+  matcher found it in the goal, `:agent` when Claude picked it while reading
+  the goal, with its `reason`, and `:user` when someone added it by hand.
   """
 
   use Ecto.Schema
@@ -14,7 +15,8 @@ defmodule Waypoint.Gaps.GoalSkill do
 
   schema "goal_skills" do
     field :level, Ecto.Enum, values: ProfileSkill.level_mappings()
-    field :origin, Ecto.Enum, values: [:goal, :user]
+    field :origin, Ecto.Enum, values: [:goal, :agent, :user]
+    field :reason, :string
 
     belongs_to :profile, Profile
     belongs_to :skill, Skill

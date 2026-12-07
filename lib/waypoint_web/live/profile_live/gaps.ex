@@ -8,7 +8,7 @@ defmodule WaypointWeb.ProfileLive.Gaps do
 
   import WaypointWeb.ProfileComponents
 
-  alias Waypoint.{Gaps, Profiles, Taxonomy}
+  alias Waypoint.{Gaps, LLM, Profiles, Taxonomy}
   alias Waypoint.Gaps.{Gap, GoalSkill}
 
   @impl true
@@ -21,13 +21,24 @@ defmodule WaypointWeb.ProfileLive.Gaps do
           <.goal_kind_badge kind={@profile.goal_kind} /> {@profile.goal}
         </:subtitle>
         <:actions>
-          <.button id="suggest-targets" variant="primary" phx-click="suggest">
-            <.icon name="hero-sparkles" class="size-4" /> Find skills in goal
+          <.button
+            id="read-goal"
+            variant="primary"
+            phx-click="read_goal"
+            disabled={@reading_goal?}
+          >
+            <%= if @reading_goal? do %>
+              <.icon name="hero-arrow-path" class="size-4 animate-spin" /> Reading goal...
+            <% else %>
+              <.icon name="hero-sparkles" class="size-4" /> Read goal with Claude
+            <% end %>
           </.button>
         </:actions>
       </.header>
 
       <.profile_tabs profile={@profile} active={:gaps} />
+
+      <.goal_reading :if={@goal_reading} result={@goal_reading} />
 
       <div id="gap-summary" class="grid grid-cols-3 gap-3 text-center">
         <.summary_tile id="summary-missing" count={@summary.missing} label="to learn" />
@@ -62,7 +73,7 @@ defmodule WaypointWeb.ProfileLive.Gaps do
 
       <ul id="gaps" phx-update="stream" class="divide-y divide-base-300">
         <li id="gaps-empty" class="hidden py-8 text-center text-sm opacity-70 only:block">
-          No target skills yet. Use "Find skills in goal" or add them by hand.
+          No target skills yet. Use "Read goal with Claude" or add them by hand.
         </li>
         <li :for={{dom_id, gap} <- @streams.gaps} id={dom_id} class="group py-3">
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -76,6 +87,12 @@ defmodule WaypointWeb.ProfileLive.Gaps do
               class="rounded-full bg-base-200 px-2 py-0.5 text-xs opacity-80"
             >
               added by hand
+            </span>
+            <span
+              :if={gap.origin == :agent}
+              class="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary"
+            >
+              <.icon name="hero-sparkles" class="size-3" /> picked by Claude
             </span>
             <button
               id={"remove-target-#{gap.id}"}
@@ -116,11 +133,63 @@ defmodule WaypointWeb.ProfileLive.Gaps do
               Builds on {Enum.map_join(gap.transfer_from, ", ", & &1.name)}
             </span>
           </div>
+
+          <p :if={gap.reason} id={"reason-#{gap.id}"} class="mt-1 pl-1 text-sm italic opacity-80">
+            {gap.reason}
+          </p>
         </li>
       </ul>
     </Layouts.app>
     """
   end
+
+  attr :result, :map, required: true
+
+  defp goal_reading(%{result: %{source: :agent}} = assigns) do
+    ~H"""
+    <div id="goal-reading" class="flex gap-3 rounded-box bg-primary/5 p-4 text-sm">
+      <.icon name="hero-sparkles" class="size-5 shrink-0 text-primary" />
+      <div>
+        <p :if={@result.added != []} class="font-medium">
+          Claude read the goal and added {length(@result.added)} {skills_word(@result.added)}.
+        </p>
+        <p :if={@result.added == []} class="font-medium">
+          Claude read the goal; every skill it picked is already a target.
+        </p>
+        <p :if={@result.dropped != []} id="goal-reading-dropped" class="opacity-80">
+          It also named {Enum.join(@result.dropped, ", ")}, outside the skill graph, so Waypoint left {if(
+            length(@result.dropped) == 1,
+            do: "it",
+            else: "them"
+          )} out.
+        </p>
+      </div>
+    </div>
+    """
+  end
+
+  defp goal_reading(%{result: %{source: :rules}} = assigns) do
+    ~H"""
+    <div id="goal-reading" class="flex gap-3 rounded-box bg-warning/10 p-4 text-sm">
+      <.icon name="hero-exclamation-triangle" class="size-5 shrink-0 text-warning" />
+      <div>
+        <p class="font-medium">
+          Claude couldn't help this time: {LLM.describe_error(@result.fallback_reason)}.
+        </p>
+        <p id="goal-reading-fallback" class="opacity-80">
+          Waypoint matched skill names in the goal instead and {added_text(@result.added)}.
+          Try Claude again later, or add skills by hand.
+        </p>
+      </div>
+    </div>
+    """
+  end
+
+  defp skills_word([_one]), do: "skill"
+  defp skills_word(_many), do: "skills"
+
+  defp added_text([]), do: "found nothing that is not a target already"
+  defp added_text(added), do: "added #{length(added)} #{skills_word(added)}"
 
   attr :id, :string, required: true
   attr :count, :integer, required: true
@@ -164,21 +233,21 @@ defmodule WaypointWeb.ProfileLive.Gaps do
      socket
      |> assign(:profile, profile)
      |> assign(:page_title, "Gaps · #{profile.name}")
+     |> assign(:reading_goal?, false)
+     |> assign(:goal_reading, nil)
      |> reset_target_form()
      |> load_gaps()}
   end
 
   @impl true
-  def handle_event("suggest", _params, socket) do
-    {:ok, added} = Gaps.suggest_targets(socket.assigns.profile)
+  def handle_event("read_goal", _params, socket) do
+    profile = socket.assigns.profile
 
-    message =
-      case added do
-        [] -> "No new skills found in the goal. Add the ones it needs by hand."
-        added -> "Found #{length(added)} skills in the goal."
-      end
-
-    {:noreply, socket |> put_flash(:info, message) |> load_gaps()}
+    {:noreply,
+     socket
+     |> assign(:reading_goal?, true)
+     |> assign(:goal_reading, nil)
+     |> start_async(:read_goal, fn -> Gaps.read_goal(profile) end)}
   end
 
   def handle_event("add_target", %{"goal_skill" => params}, socket) do
@@ -212,6 +281,22 @@ defmodule WaypointWeb.ProfileLive.Gaps do
      socket
      |> put_flash(:info, "Removed #{goal_skill.skill.name} from the goal.")
      |> load_gaps()}
+  end
+
+  @impl true
+  def handle_async(:read_goal, {:ok, {:ok, result}}, socket) do
+    {:noreply,
+     socket
+     |> assign(:reading_goal?, false)
+     |> assign(:goal_reading, result)
+     |> load_gaps()}
+  end
+
+  def handle_async(:read_goal, {:exit, _reason}, socket) do
+    {:noreply,
+     socket
+     |> assign(:reading_goal?, false)
+     |> put_flash(:error, "Reading the goal failed. Try again, or add skills by hand.")}
   end
 
   defp load_gaps(socket) do
