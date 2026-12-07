@@ -303,17 +303,9 @@ defmodule WaypointWeb.ProfileLive.Path do
     div(step.minutes + profile.daily_minutes - 1, profile.daily_minutes)
   end
 
-  defp step_name(step), do: "#{step.skill.name} to #{level_label(step.level)}"
-
   defp step_names(steps) do
     {shown, hidden} = Enum.split(steps, 4)
     names = Enum.map_join(shown, ", ", &step_name/1)
     if hidden == [], do: names, else: "#{names} and #{length(hidden)} more"
   end
-
-  defp plural(1, word), do: "1 #{word}"
-  defp plural(count, word), do: "#{count} #{word}s"
-
-  defp format_date(nil), do: "none"
-  defp format_date(date_or_datetime), do: Calendar.strftime(date_or_datetime, "%b %-d, %Y")
 end

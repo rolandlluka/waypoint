@@ -3,18 +3,18 @@ defmodule Waypoint.Paths.ScheduleTest do
 
   alias Waypoint.Paths.Schedule
 
-  test "lays steps out over days at the daily pace" do
+  test "gives each step whole days at the daily pace" do
     steps = [%{minutes: 30}, %{minutes: 25}, %{minutes: 5}]
 
     assert %{
              entries: [
                %{first_day: 1, last_day: 2, finishes_on: ~D[2026-12-09]},
-               %{first_day: 2, last_day: 3, finishes_on: ~D[2026-12-10]},
-               %{first_day: 3, last_day: 3, finishes_on: ~D[2026-12-10]}
+               %{first_day: 3, last_day: 4, finishes_on: ~D[2026-12-11]},
+               %{first_day: 5, last_day: 5, finishes_on: ~D[2026-12-12]}
              ],
              total_minutes: 60,
-             days: 3,
-             finishes_on: ~D[2026-12-10]
+             days: 5,
+             finishes_on: ~D[2026-12-12]
            } = Schedule.build(steps, 20, ~D[2026-12-08])
   end
 

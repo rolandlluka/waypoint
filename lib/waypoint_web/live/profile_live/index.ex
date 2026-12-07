@@ -7,7 +7,7 @@ defmodule WaypointWeb.ProfileLive.Index do
 
   import WaypointWeb.ProfileComponents
 
-  alias Waypoint.Profiles
+  alias Waypoint.{Paths, Profiles}
 
   @impl true
   def render(assigns) do
@@ -32,7 +32,11 @@ defmodule WaypointWeb.ProfileLive.Index do
         <.link
           :for={{dom_id, profile} <- @streams.profiles}
           id={dom_id}
-          navigate={~p"/profiles/#{profile}"}
+          navigate={
+            if profile.id in @with_path,
+              do: ~p"/profiles/#{profile}/today",
+              else: ~p"/profiles/#{profile}"
+          }
           class="rounded-box block border border-base-300 p-4 transition hover:border-primary hover:shadow-sm"
         >
           <div class="flex items-center justify-between gap-4">
@@ -56,6 +60,7 @@ defmodule WaypointWeb.ProfileLive.Index do
     {:ok,
      socket
      |> assign(:page_title, "Profiles")
+     |> assign(:with_path, Paths.profile_ids_with_steps())
      |> stream(:profiles, Profiles.list_profiles())}
   end
 end

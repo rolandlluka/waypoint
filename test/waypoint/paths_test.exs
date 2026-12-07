@@ -5,7 +5,7 @@ defmodule Waypoint.PathsTest do
   import Waypoint.TaxonomyFixtures
 
   alias Waypoint.{Gaps, Paths, Profiles, Taxonomy}
-  alias Waypoint.Paths.{Diff, LearningStep, Progress}
+  alias Waypoint.Paths.{Diff, LearningStep, Progress, Session, StudySession}
 
   setup do
     import_graph!()
@@ -26,6 +26,8 @@ defmodule Waypoint.PathsTest do
   end
 
   defp reload(profile), do: Profiles.get_profile!(profile.id)
+
+  defp at(date), do: DateTime.new!(date, ~T[09:00:00])
 
   defp level_of(profile, skill) do
     case Enum.find(reload(profile).skills, &(&1.skill_id == skill.id)) do
@@ -177,6 +179,158 @@ defmodule Waypoint.PathsTest do
     end
   end
 
+  describe "study sessions" do
+    test "the next session is the first unfinished step's, within the daily minutes", %{
+      profile: profile
+    } do
+      {:ok, %{steps: [first | _] = steps}} = Paths.build_path(profile)
+
+      assert %Session{step: %{id: id}, number: 1, total: 2, minutes: 20} =
+               Paths.next_session(profile, steps)
+
+      assert id == first.id
+      assert first.minutes == 40
+    end
+
+    test "a session records progress without finishing the step early", %{
+      profile: profile,
+      elixir: elixir
+    } do
+      {:ok, %{steps: [first | _]}} = Paths.build_path(profile)
+
+      assert {:ok, %{session: %StudySession{minutes: 20}, step_done?: false}} =
+               Paths.complete_session(profile, first)
+
+      assert [%LearningStep{minutes_done: 20, sessions_done: 1, completed_at: nil} | _] =
+               Paths.list_steps(profile)
+
+      assert level_of(profile, elixir) == nil
+      assert %Session{number: 2} = Paths.next_session(profile, Paths.list_steps(profile))
+    end
+
+    test "the session that covers the step finishes it and raises the skill", %{
+      profile: profile,
+      elixir: elixir
+    } do
+      {:ok, %{steps: [first | _]}} = Paths.build_path(profile)
+      {:ok, _} = Paths.complete_session(profile, first)
+
+      assert {:ok, %{step_done?: true, step: %LearningStep{completed_at: %DateTime{}}}} =
+               Paths.complete_session(profile, Paths.get_step!(profile, first.id))
+
+      assert level_of(profile, elixir) == :aware
+
+      assert {:error, :step_done} =
+               Paths.complete_session(profile, Paths.get_step!(profile, first.id))
+    end
+
+    test "undoing the last session reopens the step and takes the level back", %{
+      profile: profile,
+      elixir: elixir
+    } do
+      {:ok, %{steps: [first | _]}} = Paths.build_path(profile)
+      {:ok, _} = Paths.complete_session(profile, first)
+
+      {:ok, %{session: last}} =
+        Paths.complete_session(profile, Paths.get_step!(profile, first.id))
+
+      assert {:ok, _} = Paths.undo_session(profile, last)
+
+      assert %LearningStep{completed_at: nil, minutes_done: 20, sessions_done: 1} =
+               Paths.get_step!(profile, first.id)
+
+      assert level_of(profile, elixir) == nil
+    end
+
+    test "undoing an earlier session only takes its minutes back", %{profile: profile} do
+      {:ok, %{steps: [first | _]}} = Paths.build_path(profile)
+      {:ok, %{session: session}} = Paths.complete_session(profile, first)
+
+      assert {:ok, _} = Paths.undo_session(profile, session)
+      assert %LearningStep{minutes_done: 0, sessions_done: 0} = Paths.get_step!(profile, first.id)
+    end
+
+    test "reopening a finished step clears its sessions", %{profile: profile} do
+      {:ok, %{steps: [first | _]}} = Paths.build_path(profile)
+      {:ok, _} = Paths.complete_session(profile, first)
+      {:ok, %{step: done}} = Paths.complete_session(profile, Paths.get_step!(profile, first.id))
+
+      {:ok, _} = Paths.reopen_step(profile, done)
+
+      assert %LearningStep{completed_at: nil, minutes_done: 0} =
+               Paths.get_step!(profile, first.id)
+    end
+
+    test "sessions carry over when the path is rebuilt", %{profile: profile} do
+      {:ok, %{steps: [first | _]}} = Paths.build_path(profile)
+      {:ok, _} = Paths.complete_session(profile, first)
+
+      {:ok, %{steps: [rebuilt | _]}} = Paths.build_path(reload(profile))
+
+      assert rebuilt.id != first.id
+      assert %LearningStep{minutes_done: 20, sessions_done: 1} = rebuilt
+    end
+
+    test "sessions_on/2 lists one day's sessions, latest first", %{profile: profile} do
+      {:ok, %{steps: [first, second | _]}} = Paths.build_path(profile)
+      {:ok, _} = Paths.complete_session(profile, first, now: at(~D[2026-12-01]))
+
+      {:ok, %{session: earlier}} =
+        Paths.complete_session(profile, Paths.get_step!(profile, first.id),
+          now: at(~D[2026-12-02])
+        )
+
+      {:ok, %{session: later}} =
+        Paths.complete_session(profile, second, now: ~U[2026-12-02 18:00:00Z])
+
+      assert Enum.map(Paths.sessions_on(profile, ~D[2026-12-02]), & &1.id) == [
+               later.id,
+               earlier.id
+             ]
+
+      assert Paths.sessions_on(profile, ~D[2026-12-03]) == []
+    end
+
+    test "doing today's session keeps the path on track", %{profile: profile} do
+      {:ok, %{steps: [first | _]}} = Paths.build_path(profile, today: ~D[2026-12-01])
+      {:ok, _} = Paths.complete_session(profile, first, now: at(~D[2026-12-01]))
+      steps = Paths.list_steps(profile)
+
+      assert %Progress{status: :on_track, days_behind: 0} =
+               Paths.progress(profile, steps, today: ~D[2026-12-01])
+
+      assert %Progress{status: :on_track} = Paths.progress(profile, steps, today: ~D[2026-12-02])
+      assert %Progress{days_behind: 1} = Paths.progress(profile, steps, today: ~D[2026-12-03])
+    end
+
+    test "a second session on the same day puts the path ahead", %{profile: profile} do
+      {:ok, %{steps: [first | _]}} = Paths.build_path(profile, today: ~D[2026-12-01])
+      {:ok, _} = Paths.complete_session(profile, first, now: at(~D[2026-12-01]))
+
+      {:ok, _} =
+        Paths.complete_session(profile, Paths.get_step!(profile, first.id),
+          now: at(~D[2026-12-01])
+        )
+
+      assert %Progress{status: :ahead, days_behind: -1} =
+               Paths.progress(profile, Paths.list_steps(profile), today: ~D[2026-12-01])
+    end
+
+    test "a short last session of a step does not put the path behind", %{profile: profile} do
+      {:ok, profile} = Profiles.update_profile(profile, %{daily_minutes: 30})
+      {:ok, %{steps: [first | _]}} = Paths.build_path(profile, today: ~D[2026-12-01])
+      {:ok, _} = Paths.complete_session(profile, first, now: at(~D[2026-12-01]))
+
+      {:ok, %{session: %{minutes: 10}, step_done?: true}} =
+        Paths.complete_session(profile, Paths.get_step!(profile, first.id),
+          now: at(~D[2026-12-02])
+        )
+
+      assert %Progress{status: :on_track} =
+               Paths.progress(profile, Paths.list_steps(profile), today: ~D[2026-12-02])
+    end
+  end
+
   describe "preview_rebuild/3" do
     test "is unchanged right after a build and while working through it", %{profile: profile} do
       {:ok, %{steps: [first | _] = steps}} = Paths.build_path(profile)
@@ -201,7 +355,7 @@ defmodule Waypoint.PathsTest do
     plan = Paths.schedule(profile, steps, today: ~D[2026-12-08])
 
     assert plan.total_minutes == Enum.sum_by(steps, & &1.minutes)
-    assert plan.days == div(plan.total_minutes + 19, 20)
+    assert plan.days == Enum.sum_by(steps, &div(&1.minutes + 19, 20))
     assert plan.finishes_on == Date.add(~D[2026-12-08], plan.days - 1)
   end
 end

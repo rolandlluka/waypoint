@@ -2,8 +2,11 @@ defmodule Waypoint.Paths.Schedule do
   @moduledoc """
   Lays steps out over days, given how many minutes a day someone can study.
 
-  Days are counted from a start date, so the same steps rescheduled from a
-  later date simply move, which is what happens after a missed day.
+  Each day's study session works on one step, the way the Today page hands
+  them out, so a step takes whole days: 25 minutes at 20 a day is two days,
+  the second one short. Days are counted from a start date, so the same
+  steps rescheduled from a later date simply move, which is what happens
+  after a missed day.
   """
 
   @type entry :: %{
@@ -22,32 +25,27 @@ defmodule Waypoint.Paths.Schedule do
 
   @spec build([%{minutes: pos_integer()}], pos_integer(), Date.t()) :: t()
   def build(steps, daily_minutes, %Date{} = start_date) when daily_minutes > 0 do
-    {entries, total_minutes} =
-      Enum.map_reduce(steps, 0, fn step, done ->
-        finished = done + step.minutes
-        last_day = day_of(finished - 1, daily_minutes)
+    {entries, days} =
+      Enum.map_reduce(steps, 0, fn step, days_before ->
+        last_day = days_before + ceil_div(step.minutes, daily_minutes)
 
         entry = %{
           step: step,
-          first_day: day_of(done, daily_minutes),
+          first_day: days_before + 1,
           last_day: last_day,
           finishes_on: Date.add(start_date, last_day - 1)
         }
 
-        {entry, finished}
+        {entry, last_day}
       end)
-
-    days = ceil_div(total_minutes, daily_minutes)
 
     %{
       entries: entries,
-      total_minutes: total_minutes,
+      total_minutes: Enum.sum_by(steps, & &1.minutes),
       days: days,
       finishes_on: if(days > 0, do: Date.add(start_date, days - 1))
     }
   end
-
-  defp day_of(minute, daily_minutes), do: div(minute, daily_minutes) + 1
 
   defp ceil_div(a, b), do: div(a + b - 1, b)
 end

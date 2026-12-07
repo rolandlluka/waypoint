@@ -3,6 +3,10 @@ defmodule Waypoint.Paths do
   Learning paths: the ordered steps that close a profile's gaps, when each
   step should be done at the profile's daily pace, and progress along them.
 
+  Each step is a milestone worked through in study sessions that fit the
+  profile's daily minutes. Finishing the last session of a milestone
+  finishes the step and raises the profile's skill.
+
   Functions that depend on the date take `today: date` (and `now:` for
   timestamps) so tests and demo data can move the clock.
   """
@@ -10,24 +14,45 @@ defmodule Waypoint.Paths do
   import Ecto.Query
 
   alias Waypoint.{Gaps, Profiles, Repo}
-  alias Waypoint.Paths.{Diff, LearningPath, LearningStep, Planner, Progress, Schedule}
+
+  alias Waypoint.Paths.{
+    Diff,
+    LearningPath,
+    LearningStep,
+    Planner,
+    Progress,
+    Schedule,
+    Session,
+    StudySession
+  }
+
   alias Waypoint.Profiles.Profile
 
   def get_path(%Profile{id: profile_id}), do: Repo.get_by(LearningPath, profile_id: profile_id)
 
-  def list_steps(%Profile{id: profile_id}) do
-    Repo.all(
-      from s in LearningStep,
-        where: s.profile_id == ^profile_id,
-        order_by: s.position,
-        preload: :skill
-    )
+  @doc "The ids of profiles that have a learning path with steps."
+  def profile_ids_with_steps do
+    MapSet.new(Repo.all(from s in LearningStep, distinct: true, select: s.profile_id))
   end
 
-  def get_step!(%Profile{id: profile_id}, id) do
+  @doc "The profile's steps in order, with their skill and session progress."
+  def list_steps(%Profile{id: profile_id} = profile) do
+    from(s in LearningStep,
+      where: s.profile_id == ^profile_id,
+      order_by: s.position,
+      preload: :skill
+    )
+    |> Repo.all()
+    |> with_sessions(profile)
+  end
+
+  def get_step!(%Profile{id: profile_id} = profile, id) do
     LearningStep
     |> Repo.get_by!(id: id, profile_id: profile_id)
     |> Repo.preload(:skill)
+    |> List.wrap()
+    |> with_sessions(profile)
+    |> hd()
   end
 
   @doc """
@@ -74,8 +99,15 @@ defmodule Waypoint.Paths do
 
         Repo.transact(fn ->
           replace_pending(profile, done, planned)
-          put_planned_finish(profile, Schedule.build(planned, profile.daily_minutes, today))
-          {:ok, %{steps: list_steps(profile), diff: diff}}
+          steps = list_steps(profile)
+          start = study_start(profile, today)
+
+          put_planned_finish(
+            profile,
+            Progress.remaining_schedule(steps, profile.daily_minutes, start)
+          )
+
+          {:ok, %{steps: steps, diff: diff}}
         end)
     end
   end
@@ -85,7 +117,13 @@ defmodule Waypoint.Paths do
     Schedule.build(steps, daily_minutes, today(opts))
   end
 
-  @doc "Where the profile stands on its path today."
+  @doc """
+  Where the profile stands on its path today.
+
+  What is left is scheduled from today, or from tomorrow once the profile
+  has studied today, so doing today's session keeps the path on track and
+  a missed day shows as a day behind.
+  """
   def progress(%Profile{} = profile, steps, opts \\ []) do
     planned_finish =
       case get_path(profile) do
@@ -93,7 +131,73 @@ defmodule Waypoint.Paths do
         nil -> nil
       end
 
-    Progress.check(steps, planned_finish, profile.daily_minutes, today(opts))
+    start = study_start(profile, today(opts))
+    Progress.check(steps, planned_finish, profile.daily_minutes, start)
+  end
+
+  @doc "The next study session on the path, or `nil` when every step is done."
+  def next_session(%Profile{} = profile, steps) do
+    case Enum.find(steps, &(not LearningStep.done?(&1))) do
+      nil -> nil
+      step -> Session.next(step, profile.daily_minutes)
+    end
+  end
+
+  @doc "Sessions finished on `date` (UTC), latest first, with their skill."
+  def sessions_on(%Profile{} = profile, %Date{} = date) do
+    Repo.all(
+      from s in sessions_on_query(profile, date),
+        order_by: [desc: s.completed_at, desc: s.id],
+        preload: :skill
+    )
+  end
+
+  def get_session!(%Profile{id: profile_id}, id) do
+    Repo.get_by!(StudySession, id: id, profile_id: profile_id)
+  end
+
+  @doc """
+  Records the next session of a step as done.
+
+  When the sessions cover the whole step, the step is finished too and the
+  profile's skill is raised. Returns the session and whether the step was
+  finished.
+  """
+  def complete_session(profile, step, opts \\ [])
+
+  def complete_session(%Profile{} = profile, %LearningStep{completed_at: nil} = step, opts) do
+    now = now(opts)
+    minutes = Session.minutes(step, profile.daily_minutes)
+
+    Repo.transact(fn ->
+      session = %StudySession{
+        profile_id: profile.id,
+        skill_id: step.skill_id,
+        level: step.level,
+        minutes: minutes,
+        completed_at: now
+      }
+
+      with {:ok, session} <- Repo.insert(session),
+           {:ok, step} <- finish_if_covered(profile, step, minutes, now) do
+        {:ok, %{session: session, step: step, step_done?: LearningStep.done?(step)}}
+      end
+    end)
+  end
+
+  def complete_session(_profile, %LearningStep{}, _opts), do: {:error, :step_done}
+
+  @doc """
+  Takes back a finished session. If its step had been finished, the step is
+  open again and the level it gave is taken back.
+  """
+  def undo_session(%Profile{} = profile, %StudySession{} = session) do
+    Repo.transact(fn ->
+      with {:ok, session} <- Repo.delete(session),
+           {:ok, _step} <- reopen_finished(profile, session) do
+        {:ok, session}
+      end
+    end)
   end
 
   @doc """
@@ -104,7 +208,7 @@ defmodule Waypoint.Paths do
   def complete_step(profile, step, opts \\ [])
 
   def complete_step(%Profile{} = profile, %LearningStep{completed_at: nil} = step, opts) do
-    now = Keyword.get_lazy(opts, :now, fn -> DateTime.utc_now(:second) end)
+    now = now(opts)
 
     Repo.transact(fn ->
       with {:ok, change} <- Profiles.raise_skill_level(profile, step.skill_id, step.level) do
@@ -126,18 +230,79 @@ defmodule Waypoint.Paths do
   @doc """
   Marks a finished step as not done and takes back the level it gave, if
   finishing it raised the skill and nobody has changed the skill since.
+  Its study sessions are cleared, so the step starts over.
   """
   def reopen_step(%Profile{} = profile, %LearningStep{completed_at: %DateTime{}} = step) do
     Repo.transact(fn ->
-      with {:ok, _profile_skill} <- undo_raise(profile, step) do
-        step
-        |> Ecto.Changeset.change(completed_at: nil, raised_skill: false, level_before: nil)
-        |> Repo.update()
-      end
+      Repo.delete_all(
+        from s in StudySession,
+          where:
+            s.profile_id == ^profile.id and s.skill_id == ^step.skill_id and
+              s.level == ^step.level
+      )
+
+      mark_open(profile, step)
     end)
   end
 
   def reopen_step(_profile, %LearningStep{} = step), do: {:ok, step}
+
+  defp mark_open(profile, step) do
+    with {:ok, _profile_skill} <- undo_raise(profile, step) do
+      step
+      |> Ecto.Changeset.change(completed_at: nil, raised_skill: false, level_before: nil)
+      |> Repo.update()
+    end
+  end
+
+  defp finish_if_covered(profile, step, minutes, now) do
+    if step.minutes_done + minutes >= step.minutes,
+      do: complete_step(profile, step, now: now),
+      else: {:ok, step}
+  end
+
+  defp reopen_finished(profile, session) do
+    finished =
+      Repo.one(
+        from s in LearningStep,
+          where:
+            s.profile_id == ^profile.id and s.skill_id == ^session.skill_id and
+              s.level == ^session.level and not is_nil(s.completed_at),
+          limit: 1
+      )
+
+    if finished, do: mark_open(profile, finished), else: {:ok, nil}
+  end
+
+  defp with_sessions(steps, profile) do
+    totals =
+      Repo.all(
+        from s in StudySession,
+          where: s.profile_id == ^profile.id,
+          group_by: [s.skill_id, s.level],
+          select: {{s.skill_id, s.level}, {sum(s.minutes), count(s.id)}}
+      )
+      |> Map.new()
+
+    for step <- steps do
+      {minutes, count} = Map.get(totals, {step.skill_id, step.level}, {0, 0})
+      %{step | minutes_done: minutes, sessions_done: count}
+    end
+  end
+
+  defp study_start(profile, today) do
+    if Repo.exists?(sessions_on_query(profile, today)), do: Date.add(today, 1), else: today
+  end
+
+  defp sessions_on_query(profile, date) do
+    from_time = DateTime.new!(date, ~T[00:00:00])
+    to_time = DateTime.new!(Date.add(date, 1), ~T[00:00:00])
+
+    from s in StudySession,
+      where:
+        s.profile_id == ^profile.id and s.completed_at >= ^from_time and
+          s.completed_at < ^to_time
+  end
 
   defp undo_raise(profile, %LearningStep{raised_skill: true} = step) do
     Profiles.restore_skill_level(profile, step.skill_id, step.level, step.level_before)
@@ -194,4 +359,6 @@ defmodule Waypoint.Paths do
   end
 
   defp today(opts), do: Keyword.get_lazy(opts, :today, &Date.utc_today/0)
+
+  defp now(opts), do: Keyword.get_lazy(opts, :now, fn -> DateTime.utc_now(:second) end)
 end

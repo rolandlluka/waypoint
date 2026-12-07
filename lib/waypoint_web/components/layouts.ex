@@ -31,6 +31,8 @@ defmodule WaypointWeb.Layouts do
     default: nil,
     doc: "the current [scope](https://phoenix.hexdocs.pm/scopes.html)"
 
+  attr :wide, :boolean, default: false, doc: "use a wider column for two-column pages"
+
   slot :inner_block, required: true
 
   def app(assigns) do
@@ -57,7 +59,7 @@ defmodule WaypointWeb.Layouts do
     </header>
 
     <main class="px-4 py-12 sm:px-6 lg:px-8">
-      <div class="mx-auto max-w-3xl space-y-6">
+      <div class={["mx-auto space-y-6", if(@wide, do: "max-w-5xl", else: "max-w-3xl")]}>
         {render_slot(@inner_block)}
       </div>
     </main>

@@ -10,11 +10,12 @@ defmodule WaypointWeb.ProfileComponents do
   @goal_kind_labels %{role: "Role", project: "Project", stack: "New stack"}
 
   attr :profile, :map, required: true
-  attr :active, :atom, values: [:profile, :gaps, :path], required: true
+  attr :active, :atom, values: [:today, :profile, :gaps, :path], required: true
 
   def profile_tabs(assigns) do
     ~H"""
-    <nav id="profile-tabs" class="flex gap-1 border-b border-base-300 text-sm">
+    <nav id="profile-tabs" class="flex gap-1 overflow-x-auto border-b border-base-300 text-sm">
+      <.tab navigate={~p"/profiles/#{@profile}/today"} active={@active == :today}>Today</.tab>
       <.tab navigate={~p"/profiles/#{@profile}"} active={@active == :profile}>Profile</.tab>
       <.tab navigate={~p"/profiles/#{@profile}/gaps"} active={@active == :gaps}>
         Gap analysis
@@ -35,7 +36,7 @@ defmodule WaypointWeb.ProfileComponents do
     <.link
       navigate={@navigate}
       class={[
-        "-mb-px border-b-2 px-3 py-2 transition",
+        "-mb-px shrink-0 border-b-2 px-3 py-2 transition",
         if(@active,
           do: "border-primary font-medium text-primary",
           else: "border-transparent opacity-70 hover:opacity-100"
@@ -74,6 +75,15 @@ defmodule WaypointWeb.ProfileComponents do
       {hours, rest} -> "#{hours}h #{rest}m"
     end
   end
+
+  @doc "A step as `Elixir to Beginner`. The step needs its `skill` loaded."
+  def step_name(step), do: "#{step.skill.name} to #{level_label(step.level)}"
+
+  def plural(1, word), do: "1 #{word}"
+  def plural(count, word), do: "#{count} #{word}s"
+
+  def format_date(nil), do: "none"
+  def format_date(date_or_datetime), do: Calendar.strftime(date_or_datetime, "%b %-d, %Y")
 
   def level_options do
     for level <- ProfileSkill.levels(), do: {level_label(level), level}

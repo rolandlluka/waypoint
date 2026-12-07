@@ -22,7 +22,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Why:** state changes render live without writing a JS client, and LiveView is the idiomatic Elixir way to build an interactive UI. Trade-off: more generated code to keep tidy than an API.
 - **Agent's role:** I chose the interface; the agent ran `mix phx.new` and committed its output untouched so later diffs show only our own work.
 - **Commits:** `e9e4172`
-- **Looking back:**
 
 ### D2. SQLite instead of PostgreSQL
 - **When:** day 4 · **Area:** data
@@ -32,7 +31,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Why:** `mix setup` is the only step needed, with no database server or Docker. The data is small and single-user. Trade-off: no concurrent writers at scale, which this service does not need.
 - **Agent's role:** I picked the database; the agent generated the app with `--database sqlite3`.
 - **Commits:** `e9e4172`
-- **Looking back:**
 
 ### D3. Agent rules in CLAUDE.md and a format hook
 - **When:** day 4 · **Area:** agent setup
@@ -42,7 +40,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Why:** rules in the repo apply to every session and are visible to reviewers. Formatting by hook means it never depends on the agent remembering.
 - **Agent's role:** the agent wrote the files and tested the hook script; I set the rules on comments, commits and step-by-step work.
 - **Commits:** `86ed6e3`
-- **Looking back:**
 
 ### D4. One skills table, graph ids as primary keys, custom skills alongside
 - **When:** day 4 · **Area:** data
@@ -52,7 +49,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Why:** every later feature queries one table and one tree. Re-running seeds keeps every id. A case-insensitive slug stops `node.JS` from being added next to `Node.js`. Trade-off: a future graph version that adds a skill a user already added would clash on the slug.
 - **Agent's role:** I approved a plan with a skill graph step. The agent designed the single table, the pure tree module and the rule that starter kit skills are read-only.
 - **Commits:** `8dc96d8`
-- **Looking back:**
 
 ### D5. Check skill references in the context, not with Ecto constraints
 - **When:** day 4 · **Area:** data
@@ -62,7 +58,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Why:** SQLite reports `FOREIGN KEY constraint failed` without naming the constraint, so `ecto_sqlite3` cannot map it and Ecto would raise instead of returning an error. Trade-off: a small race between check and write, which the foreign key still catches.
 - **Agent's role:** the agent first wrote the Ecto constraint version, then read the adapter source, found the unnamed error, and switched before any test ran.
 - **Commits:** `8dc96d8`
-- **Looking back:**
 
 ### D6. Skill levels as an integer-backed Ecto.Enum
 - **When:** day 4 · **Area:** data
@@ -72,7 +67,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Why:** code and forms use readable atoms, invalid levels are rejected by the cast, and the database stores numbers that sort and subtract. Trade-off: adding a level in the middle later means a data migration.
 - **Agent's role:** the agent chose the five named levels and added a level meter to the profile page.
 - **Commits:** `77cd80a`
-- **Looking back:**
 
 ### D7. No accounts: profiles are open records
 - **When:** day 4 · **Area:** architecture
@@ -82,7 +76,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Why:** the five capabilities are about learning paths, not sign-in, and auth would add screens to the three-minute video and code to review. Trade-off: not deployable for real users as is; adding `phx.gen.auth` later would put a `user_id` on profiles.
 - **Agent's role:** the agent made this call while building the profile pages and logged it here so I could review or overrule it.
 - **Commits:** `77cd80a`
-- **Looking back:**
 
 ### D8. Goal targets stored per profile, found by a rule-based matcher
 - **When:** day 4 · **Area:** architecture
@@ -92,7 +85,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Why:** stored targets survive edits: a removed skill stays removed and a raised level stays raised. The matcher needs no network, so it is the baseline the LLM feature will improve on and the fallback when the LLM fails. Trade-off: it only sees skill names in the goal title; reading the free-text details is left to the LLM.
 - **Agent's role:** the agent designed the matcher rules and the table. It considered matching the goal details too and decided against it before writing the code, because details often name skills the developer is leaving behind ("moving from PHP").
 - **Commits:** `21dc01d`
-- **Looking back:**
 
 ### D9. A known child skill covers its parent; a known sibling speeds learning
 - **When:** day 4 · **Area:** domain
@@ -102,7 +94,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Why:** knowing MySQL well means knowing SQL basics, but not SQL at an expert level, hence the cap. Siblings share ideas, not the skill itself. Trade-off: the cap and the sibling rule are guesses that the LLM or the user may need to override.
 - **Agent's role:** the agent proposed both rules and the cap while writing the analysis; the tests pin each rule down.
 - **Commits:** `21dc01d`
-- **Looking back:**
 
 ### D10. A step is one level of one skill, ordered in a spiral
 - **When:** day 4 · **Area:** domain
@@ -112,7 +103,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Why:** small steps make progress visible, and the spiral reaches the basics of every target early instead of mastering Elixir before touching Phoenix. The ordering is a pure, tested `Planner` function, so the LLM feature can later propose a different order and be checked against the same rules. Trade-off: steps of very different sizes, from 40 minutes to 7 hours.
 - **Agent's role:** the agent designed the ordering rule and wrote tests that pin down the exact order for a small graph.
 - **Commits:** `298812e`
-- **Looking back:**
 
 ### D11. Fixed hours per level, scaled by experience and known siblings
 - **When:** day 4 · **Area:** domain
@@ -122,7 +112,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Why:** deterministic, explainable on screen ("Builds on Vue.js") and testable. Scheduling from a start date means a missed day just moves every date, which the progress check will rely on. Trade-off: the numbers are rough guesses; for the demo profile they give about 52 hours, or 158 days at 20 minutes a day.
 - **Agent's role:** the agent picked the table and factors; they are constants in `Planner`, easy to tune after review.
 - **Commits:** `298812e`
-- **Looking back:**
 
 ### D12. Finishing a step raises the skill in the profile
 - **When:** day 4 · **Area:** domain
@@ -132,7 +121,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Why:** the profile becomes the single truth about what someone knows, so gap analysis and every rebuild see the progress without extra rules. Trade-off: "done" is self-reported; a step marked done by mistake raises the skill until it is reopened.
 - **Agent's role:** the agent proposed the feedback loop and the undo rule while designing the progress check.
 - **Commits:** `4e7e0be`
-- **Looking back:**
 
 ### D13. Behind is measured against a stored finish date; rebuilds keep finished steps
 - **When:** day 4 · **Area:** domain
@@ -142,7 +130,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Why:** nothing is ever "overdue": the plan just slides, and the user sees the cost in days. A rebuild never loses work. Trade-off: resetting the baseline on rebuild means a rebuild also forgives days behind.
 - **Agent's role:** the agent designed the baseline and diff, and seeded the demo profile five days into its path with one step done, so the video can show "3 days behind" without waiting.
 - **Commits:** `4e7e0be`
-- **Looking back:**
 
 ### D14. Claude reads the goal and picks targets from the graph, with reasons
 - **When:** day 4 · **Area:** agent feature
@@ -152,7 +139,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Why:** the model does the judgement the rules can't, while gaps, steps, estimates and dates stay deterministic and tested. The schema makes invented skills impossible and the parser makes them harmless anyway. The goal text is treated as data in the prompt. Trade-off: Claude only adds targets that aren't there yet, so it never overrides levels someone set by hand.
 - **Agent's role:** I asked for Claude through the API with the key from the environment; the agent chose targets over path reordering, wrote the prompt, schema and parser, and kept the planner untouched.
 - **Commits:** `ec850e2`
-- **Looking back:**
 
 ### D15. Every LLM call has a deadline, a breaker and a typed error
 - **When:** day 4 · **Area:** reliability
@@ -162,7 +148,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Why:** failures are values, not exceptions, so the fallback is one `case` in the context. The breaker means a dead API costs one timeout, not one per click. Running without `ANTHROPIC_API_KEY` exercises the fallback for the video. Trade-off: there is no official Elixir SDK, so the request is built by hand against the documented HTTP API.
 - **Agent's role:** the agent designed the error handling and the breaker and tested each failure; it chose `Req.Test` over a mocking library to avoid a new dependency.
 - **Commits:** `ec850e2`
-- **Looking back:**
 
 ### D16. Reading the goal again refreshes generated targets; edits are the user's
 - **When:** day 4 · **Area:** domain
@@ -171,8 +156,7 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Choice:** each read upserts the new picks, updates their levels and reasons, and removes `:goal` and `:agent` targets the new picks leave out. Targets added by hand, or whose level was changed, are `:user` and never touched. The banner names what was removed, and saving a changed goal opens the gap page with a prompt to read it again.
 - **Why:** the targets follow the current goal without losing anything the developer decided. Trade-off: a fallback read after a good Claude read replaces Claude's picks with the matcher's, which the banner says.
 - **Agent's role:** the agent chose replace-and-protect over clearing, and made a level change count as a deliberate choice.
-- **Commits:**
-- **Looking back:**
+- **Commits:** `6c8ee23`
 
 ### D17. The matcher reads the details too, skipping skills being left behind
 - **When:** day 4 · **Area:** agent feature
@@ -181,8 +165,16 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Choice:** skills named in the details become `:working` targets with their ancestors. A span starting with "moving from", "coming from", "instead of", "leaving" and similar phrases is skipped up to the next "to", "into", "but" or sentence end, so "Moving from PHP to Elixir" targets Elixir only. Role words count only in the title.
 - **Why:** the fallback has to be useful on its own, and the leaving phrases are what made D8 avoid the details. Trade-off: a span with no "to" or full stop runs to the end of the sentence, so "instead of Python, use Go" skips Go too; Claude handles such phrasing better.
 - **Agent's role:** the agent wrote the phrase rule and checked that the demo profile's targets do not change.
+- **Commits:** `6c8ee23`
+
+### D18. Today: daily sessions with built-in exercises
+- **When:** day 4 · **Area:** interface
+- **Context:** milestones run to hours, so the path page could not say what to do today, and progress moved only when a whole milestone was ticked off.
+- **Options considered:** Claude writes each session; show the next milestone and let the developer split it; split milestones into sessions that fit the daily minutes, each with a built-in exercise and a "Done when" line.
+- **Choice:** a milestone takes as many sessions as its minutes need at the daily pace, each with an exercise from a per-level rotation in `Exercises`. A done session is stored by profile, skill and level, so it survives a rebuild. The session that covers the milestone finishes it and raises the skill; Undo takes both back. The schedule gives each milestone whole days, one session a day, and counts from tomorrow once today's session is done. Profiles with a path open on Today, with the roadmap beside the session.
+- **Why:** a judge can work through a concrete session and watch progress move with Claude down. Packing several milestones into one day, as the schedule did before, disagreed with one session a day: a developer who finished a 5-minute last session on time was shown "1 day behind". Trade-offs: with whole days, the rest of a short day goes unused unless the developer starts the next session; built-in exercises are generic per level, and Claude-written ones come last, after the flow and the submission.
+- **Agent's role:** I set the order (Today, guided first run, polish) and built-in exercises first; the agent keyed sessions by skill and level, found the "1 day behind" mismatch while testing, and switched the schedule to whole days.
 - **Commits:**
-- **Looking back:**
 
 ---
 
