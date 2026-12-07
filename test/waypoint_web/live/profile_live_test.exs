@@ -94,12 +94,60 @@ defmodule WaypointWeb.ProfileLiveTest do
       php = Taxonomy.get_skill_by_name("PHP")
       {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}")
 
+      pick_skill(view, "skill-picker", php)
+
       view
-      |> form("#add-skill-form", profile_skill: %{skill_id: php.id, level: "expert", years: 6})
+      |> form("#add-skill-form", profile_skill: %{level: "expert", years: 6})
       |> render_submit()
 
       [profile_skill] = Profiles.get_profile!(profile.id).skills
       assert has_element?(view, "#profile_skills-#{profile_skill.id}")
+    end
+
+    test "searches the skills it can add", %{conn: conn, profile: profile} do
+      php = Taxonomy.get_skill_by_name("PHP")
+      laravel = Taxonomy.get_skill_by_name("Laravel")
+      python = Taxonomy.get_skill_by_name("Python")
+      profile_skill_fixture(profile, php)
+      {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}")
+
+      refute has_element?(view, "#skill-picker-options")
+
+      view |> element("#skill-picker-search") |> render_focus()
+      assert has_element?(view, "#skill-picker-option-#{python.id}")
+
+      view |> element("#skill-picker-search") |> render_change(%{"skill_search" => "php"})
+      refute has_element?(view, "#skill-picker-option-#{php.id}")
+      refute has_element?(view, "#skill-picker-option-#{python.id}")
+      assert has_element?(view, "#skill-picker-option-#{laravel.id}", "in PHP")
+
+      view |> element("#skill-picker-search") |> render_change(%{"skill_search" => "cobol"})
+      assert has_element?(view, "#skill-picker-no-match")
+
+      render_hook(view, "close_skills", %{})
+      refute has_element?(view, "#skill-picker-options")
+    end
+
+    test "adds a skill typed in full without picking it", %{conn: conn, profile: profile} do
+      {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}")
+
+      view |> element("#skill-picker-search") |> render_change(%{"skill_search" => "python"})
+      view |> form("#add-skill-form", profile_skill: %{level: "beginner"}) |> render_submit()
+
+      assert [%{level: :beginner, skill: %{name: "Python"}}] =
+               Profiles.get_profile!(profile.id).skills
+
+      assert has_element?(view, ~s(#skill-picker-search[value=""]))
+    end
+
+    test "asks for a skill when none is picked", %{conn: conn, profile: profile} do
+      {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}")
+
+      view |> element("#skill-picker-search") |> render_change(%{"skill_search" => "pyth"})
+      view |> form("#add-skill-form", profile_skill: %{level: "beginner"}) |> render_submit()
+
+      assert has_element?(view, "#skill-picker", "Pick a skill from the list")
+      assert Profiles.get_profile!(profile.id).skills == []
     end
 
     test "changes a level in place", %{conn: conn, profile: profile} do

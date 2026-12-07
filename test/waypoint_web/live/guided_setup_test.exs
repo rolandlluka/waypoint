@@ -46,8 +46,10 @@ defmodule WaypointWeb.GuidedSetupTest do
 
     mysql = Taxonomy.get_skill_by_name("MySQL")
 
+    pick_skill(skills, "skill-picker", mysql)
+
     skills
-    |> form("#add-skill-form", profile_skill: %{skill_id: mysql.id, level: "advanced"})
+    |> form("#add-skill-form", profile_skill: %{level: "advanced"})
     |> render_submit()
 
     {:ok, review, _html} =

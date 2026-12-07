@@ -35,4 +35,15 @@ defmodule WaypointWeb.ConnCase do
     Waypoint.DataCase.setup_sandbox(tags)
     {:ok, conn: Phoenix.ConnTest.build_conn()}
   end
+
+  @doc "Searches a skill picker for the skill's name and picks the skill."
+  def pick_skill(view, picker_id, skill) do
+    view
+    |> Phoenix.LiveViewTest.element("##{picker_id}-search")
+    |> Phoenix.LiveViewTest.render_change(%{"skill_search" => skill.name})
+
+    view
+    |> Phoenix.LiveViewTest.element("##{picker_id}-option-#{skill.id}")
+    |> Phoenix.LiveViewTest.render_click()
+  end
 end

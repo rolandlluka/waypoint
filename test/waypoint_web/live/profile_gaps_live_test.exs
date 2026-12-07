@@ -59,8 +59,10 @@ defmodule WaypointWeb.ProfileGapsLiveTest do
   test "adds a target by hand", %{conn: conn, profile: profile, elixir: elixir} do
     {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}/gaps")
 
+    pick_skill(view, "target-picker", elixir)
+
     view
-    |> form("#add-target-form", goal_skill: %{skill_id: elixir.id, level: "advanced"})
+    |> form("#add-target-form", goal_skill: %{level: "advanced"})
     |> render_submit()
 
     [target] = Gaps.list_targets(profile)

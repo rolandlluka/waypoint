@@ -12,9 +12,11 @@ defmodule WaypointWeb.ProfileLive.Gaps do
   use WaypointWeb, :live_view
 
   import WaypointWeb.ProfileComponents
+  import WaypointWeb.SkillPicker, only: [skill_picker: 1]
 
   alias Waypoint.{Gaps, LLM, Paths, Profiles, Taxonomy}
   alias Waypoint.Gaps.{Gap, GoalSkill}
+  alias WaypointWeb.SkillPicker
 
   @impl true
   def render(assigns) do
@@ -130,13 +132,7 @@ defmodule WaypointWeb.ProfileLive.Gaps do
       >
         <p class="mb-2 text-sm font-semibold">Add a skill the goal needs</p>
         <div class="grid gap-x-4 sm:grid-cols-[1fr_10rem]">
-          <.input
-            field={@target_form[:skill_id]}
-            type="select"
-            label="Skill"
-            prompt="Pick a skill"
-            options={@skill_options}
-          />
+          <.skill_picker id="target-picker" field={@target_form[:skill_id]} picker={@skill_picker} />
           <.input
             field={@target_form[:level]}
             type="select"
@@ -278,6 +274,7 @@ defmodule WaypointWeb.ProfileLive.Gaps do
      |> assign(:reading_goal?, false)
      |> assign(:goal_reading, nil)
      |> reset_target_form()
+     |> SkillPicker.attach()
      |> load_gaps()}
   end
 
@@ -316,13 +313,16 @@ defmodule WaypointWeb.ProfileLive.Gaps do
   end
 
   def handle_event("add_target", %{"goal_skill" => params}, socket) do
+    params = SkillPicker.put_skill_id(params, socket.assigns.skill_picker)
+
     case Gaps.add_target(socket.assigns.profile, params) do
       {:ok, goal_skill} ->
         {:noreply,
          socket
          |> put_flash(:info, "#{goal_skill.skill.name} is now a target.")
          |> reset_target_form()
-         |> load_gaps()}
+         |> load_gaps()
+         |> SkillPicker.clear()}
 
       {:error, changeset} ->
         {:noreply, assign(socket, :target_form, to_form(changeset))}
@@ -379,14 +379,9 @@ defmodule WaypointWeb.ProfileLive.Gaps do
     gaps = Gaps.analyze(socket.assigns.profile)
     targeted = MapSet.new(gaps, & &1.skill.id)
 
-    skill_options =
-      for entry <- Taxonomy.outline(), not MapSet.member?(targeted, entry.id) do
-        {String.duplicate("  ", entry.depth) <> entry.skill.name, entry.id}
-      end
-
     socket
     |> assign(:summary, Gaps.summary(gaps))
-    |> assign(:skill_options, skill_options)
+    |> SkillPicker.put_choices(Enum.reject(Taxonomy.outline(), &MapSet.member?(targeted, &1.id)))
     |> stream(:gaps, gaps, reset: true)
   end
 

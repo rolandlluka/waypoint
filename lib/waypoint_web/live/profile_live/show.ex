@@ -10,9 +10,11 @@ defmodule WaypointWeb.ProfileLive.Show do
   use WaypointWeb, :live_view
 
   import WaypointWeb.ProfileComponents
+  import WaypointWeb.SkillPicker, only: [skill_picker: 1]
 
   alias Waypoint.{Paths, Profiles, Taxonomy}
   alias Waypoint.Profiles.ProfileSkill
+  alias WaypointWeb.SkillPicker
 
   @impl true
   def render(assigns) do
@@ -68,13 +70,7 @@ defmodule WaypointWeb.ProfileLive.Show do
           class="rounded-box border border-base-300 p-4"
         >
           <div class="grid gap-x-4 sm:grid-cols-[1fr_10rem_6rem]">
-            <.input
-              field={@skill_form[:skill_id]}
-              type="select"
-              label="Skill"
-              prompt="Pick a skill"
-              options={@skill_options}
-            />
+            <.skill_picker id="skill-picker" field={@skill_form[:skill_id]} picker={@skill_picker} />
             <.input
               field={@skill_form[:level]}
               type="select"
@@ -168,6 +164,7 @@ defmodule WaypointWeb.ProfileLive.Show do
      |> assign(:profile, profile)
      |> assign(:setup?, not Paths.has_path?(profile))
      |> assign_skill_form(Profiles.change_profile_skill(%ProfileSkill{level: :working}))
+     |> SkillPicker.attach()
      |> load_skills()}
   end
 
@@ -178,13 +175,16 @@ defmodule WaypointWeb.ProfileLive.Show do
   end
 
   def handle_event("add_skill", %{"profile_skill" => params}, socket) do
+    params = SkillPicker.put_skill_id(params, socket.assigns.skill_picker)
+
     case Profiles.add_skill(socket.assigns.profile, params) do
       {:ok, profile_skill} ->
         {:noreply,
          socket
          |> put_flash(:info, "Added #{profile_skill.skill.name}.")
          |> assign_skill_form(Profiles.change_profile_skill(%ProfileSkill{level: :working}))
-         |> load_skills()}
+         |> load_skills()
+         |> SkillPicker.clear()}
 
       {:error, changeset} ->
         {:noreply, assign_skill_form(socket, changeset)}
@@ -226,16 +226,11 @@ defmodule WaypointWeb.ProfileLive.Show do
     profile = Profiles.get_profile!(socket.assigns.profile.id)
     owned = MapSet.new(profile.skills, & &1.skill_id)
 
-    skill_options =
-      for entry <- Taxonomy.outline(), not MapSet.member?(owned, entry.id) do
-        {String.duplicate("  ", entry.depth) <> entry.skill.name, entry.id}
-      end
-
     socket
     |> assign(:profile, profile)
     |> assign(:page_title, profile.name)
     |> assign(:skill_count, length(profile.skills))
-    |> assign(:skill_options, skill_options)
+    |> SkillPicker.put_choices(Enum.reject(Taxonomy.outline(), &MapSet.member?(owned, &1.id)))
     |> stream(:profile_skills, profile.skills, reset: true)
   end
 
