@@ -183,6 +183,15 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Choice:** `/` offers "Create my path" and "Try the demo". Until a profile has a path, its pages show setup steps instead of tabs and one primary action each: Continue, "Suggest skills to learn", "Build my path", which opens Today. The skills step opens the review with `?read=goal`, which reads the goal once and drops the parameter, so Claude's picks and the matcher's fallback land in the same editable list. `/demo` opens Sam, recreating the profile from `Waypoint.Demo` if it was deleted.
 - **Why:** setup state comes from the data, so a half-finished profile resumes where it stopped, and the flow reuses tested screens instead of copying them. An explicit `?read=goal` means a reload never calls Claude again. Trade-off: those pages carry two layouts, and editing the goal during setup goes on to the skills step instead of D16's "read it again" prompt.
 - **Agent's role:** I set the flow (create, skills, review, build, Today) and asked for a demo route; the agent chose a setup mode from the data over a wizard, made the read explicit, and moved the add form below the review list after a browser check.
+- **Commits:** `c82606b`
+
+### D20. Session logs exported as a sanitized conversation
+- **When:** day 4 · **Area:** submission
+- **Context:** the challenge asks for session logs with paths, emails and account IDs removed. Claude Code's raw log also holds raw API requests, an organization ID, two email addresses and a directory listing that names unrelated local projects.
+- **Options considered:** commit the raw log after find-and-replace; write a summary by hand; export only the conversation and tool calls, then redact.
+- **Choice:** `agent-logs/export.exs`, a dependency-free Elixir script, keeps each user and assistant message with its text, tool calls and results, drops API requests, telemetry, injected reminders, thinking and images, then redacts home and temp paths, project folder names, emails, UUIDs, API keys, the username and an optional list of extra words kept outside the repo.
+- **Why:** reviewers get every prompt, decision and command in order, and nothing private rides along in fields nobody reads. Trade-off: it is a curated view, not the raw file, and checking the output showed the list of words needs care, because a check that types a word also puts it in the log.
+- **Agent's role:** the agent inspected the raw log, wrote the exporter and verified the output with pattern scans that read the words from a file rather than the command line.
 - **Commits:**
 
 ---
