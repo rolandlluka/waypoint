@@ -39,3 +39,6 @@ npm-debug.log
 *.db
 *.db-*
 
+
+# Editor settings
+/.idea/

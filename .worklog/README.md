@@ -51,6 +51,34 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Choice:** `CLAUDE.md` imports Phoenix's `AGENTS.md` and adds project rules; a PostToolUse hook runs `mix format` on every Elixir file the agent writes.
 - **Why:** rules in the repo apply to every session and are visible to reviewers. Formatting by hook means it never depends on the agent remembering.
 - **Agent's role:** the agent wrote the files and tested the hook script; I set the rules on comments, commits and step-by-step work.
+- **Commits:** `86ed6e3`
+- **Looking back:**
+
+---
+
+### D4. One skills table, graph ids as primary keys, custom skills alongside
+
+- **When:** day 4
+- **Area:** data
+- **Context:** the starter kit's graph lacks Elixir, Phoenix, Ruby, Rust and other stacks, and the brief says skills can be added. Profiles and paths will point at skills, so ids must stay stable when the graph is re-imported.
+- **Options considered:** keep the graph in memory from the JSON and store custom skills in their own table; one table with our own ids and a `graph_id` column; one table using the graph's ids as primary keys and a `source` of `:graph` or `:custom`.
+- **Choice:** one table keyed by graph id, with `source` as an `Ecto.Enum`. The import is an upsert, ordered parents first by a pure `Tree` module that also rejects dangling parents and cycles. Custom skills get the next free id.
+- **Why:** every later feature queries one table and one tree. Re-running seeds keeps every id. A case-insensitive slug stops `node.JS` from being added next to `Node.js`. Trade-off: a future graph version that adds a skill a user already added would clash on the slug.
+- **Agent's role:** I asked for a skill graph page where missing skills can be added. The agent proposed the single table and the pure tree module; I kept starter kit skills read-only.
+- **Commits:**
+- **Looking back:**
+
+---
+
+### D5. Check skill references in the context, not with Ecto constraints
+
+- **When:** day 4
+- **Area:** data
+- **Context:** a custom skill needs an existing parent, and a skill with children must not be removed. Ecto's `assoc_constraint` and `no_assoc_constraint` would normally turn the database's foreign key errors into changeset errors.
+- **Options considered:** rely on Ecto constraint mapping; check with a query in the context before writing, keeping the foreign key as a last guard.
+- **Choice:** the context checks with `Repo.exists?` and returns `{:error, :has_children}` or a `parent_id` changeset error.
+- **Why:** SQLite reports `FOREIGN KEY constraint failed` without naming the constraint, so `ecto_sqlite3` cannot map it and Ecto would raise instead of returning an error. Trade-off: a small race between check and write, which the foreign key still catches.
+- **Agent's role:** the agent first wrote the Ecto constraint version, then read the adapter source, found the unnamed error, and switched before any test ran.
 - **Commits:**
 - **Looking back:**
 
