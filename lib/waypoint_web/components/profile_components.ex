@@ -10,7 +10,7 @@ defmodule WaypointWeb.ProfileComponents do
   @goal_kind_labels %{role: "Role", project: "Project", stack: "New stack"}
 
   attr :profile, :map, required: true
-  attr :active, :atom, values: [:profile, :gaps], required: true
+  attr :active, :atom, values: [:profile, :gaps, :path], required: true
 
   def profile_tabs(assigns) do
     ~H"""
@@ -18,6 +18,9 @@ defmodule WaypointWeb.ProfileComponents do
       <.tab navigate={~p"/profiles/#{@profile}"} active={@active == :profile}>Profile</.tab>
       <.tab navigate={~p"/profiles/#{@profile}/gaps"} active={@active == :gaps}>
         Gap analysis
+      </.tab>
+      <.tab navigate={~p"/profiles/#{@profile}/path"} active={@active == :path}>
+        Learning path
       </.tab>
     </nav>
     """
@@ -61,6 +64,16 @@ defmodule WaypointWeb.ProfileComponents do
   end
 
   def level_label(level), do: level |> Atom.to_string() |> String.capitalize()
+
+  @doc "Formats minutes as `45m`, `2h` or `1h 30m`."
+  def format_minutes(minutes) when minutes < 60, do: "#{minutes}m"
+
+  def format_minutes(minutes) do
+    case {div(minutes, 60), rem(minutes, 60)} do
+      {hours, 0} -> "#{hours}h"
+      {hours, rest} -> "#{hours}h #{rest}m"
+    end
+  end
 
   def level_options do
     for level <- ProfileSkill.levels(), do: {level_label(level), level}

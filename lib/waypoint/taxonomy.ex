@@ -68,9 +68,14 @@ defmodule Waypoint.Taxonomy do
 
   def delete_custom_skill(%Skill{id: id} = skill) do
     cond do
-      Repo.exists?(from s in Skill, where: s.parent_id == ^id) -> {:error, :has_children}
-      referenced?("profile_skills", id) or referenced?("goal_skills", id) -> {:error, :in_use}
-      true -> Repo.delete(skill)
+      Repo.exists?(from s in Skill, where: s.parent_id == ^id) ->
+        {:error, :has_children}
+
+      Enum.any?(~w(profile_skills goal_skills learning_steps), &referenced?(&1, id)) ->
+        {:error, :in_use}
+
+      true ->
+        Repo.delete(skill)
     end
   end
 

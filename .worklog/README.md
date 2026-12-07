@@ -121,7 +121,7 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Choice:** a `goal_skills` table with a target level and an `origin` (`:goal` or `:user`). "Find skills in goal" runs a pure `GoalMatcher` that matches skill names, a few aliases and role words ("backend"), then adds ancestors, and for a new stack the subtree below. It only adds what is not a target yet.
 - **Why:** stored targets survive edits: a removed skill stays removed and a raised level stays raised. The matcher needs no network, so it is the baseline the LLM feature will improve on and the fallback when the LLM fails. Trade-off: it only sees skill names in the goal title; reading the free-text details is left to the LLM.
 - **Agent's role:** the agent designed the matcher rules and the table. It considered matching the goal details too and decided against it before writing the code, because details often name skills the developer is leaving behind ("moving from PHP").
-- **Commits:**
+- **Commits:** `21dc01d`
 - **Looking back:**
 
 ---
@@ -135,6 +135,34 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Choice:** a known descendant covers its ancestor up to `:working` and is shown as "Covered by MySQL, skip the basics". A known sibling at `:working` or above does not count as the skill, but is shown as "Builds on Vue.js" for the learning path to shorten.
 - **Why:** knowing MySQL well means knowing SQL basics, but not SQL at an expert level, hence the cap. Siblings share ideas, not the skill itself. Trade-off: the cap and the sibling rule are guesses that the LLM or the user may need to override.
 - **Agent's role:** the agent proposed both rules and the cap while writing the analysis; the tests pin each rule down.
+- **Commits:** `21dc01d`
+- **Looking back:**
+
+---
+
+### D10. A step is one level of one skill, ordered in a spiral
+
+- **When:** day 4
+- **Area:** domain
+- **Context:** the learning path must show the steps to the goal in a sensible order. Some targets build on others (Phoenix on Elixir), and the brief mentions fitting learning into 20 minutes a day.
+- **Options considered:** one step per skill, ordered by the graph; one step per level, finishing each skill before the next; one step per level, with a rule tying a child skill to its parent.
+- **Choice:** one step per level climbed. A child's level N waits until its parent reaches level N+1 (or the parent's target, if lower). Among ready steps the lowest level goes first, then graph order.
+- **Why:** small steps make progress visible, and the spiral reaches the basics of every target early instead of mastering Elixir before touching Phoenix. The ordering is a pure, tested `Planner` function, so the LLM feature can later propose a different order and be checked against the same rules. Trade-off: steps of very different sizes, from 40 minutes to 7 hours.
+- **Agent's role:** the agent designed the ordering rule and wrote tests that pin down the exact order for a small graph.
+- **Commits:**
+- **Looking back:**
+
+---
+
+### D11. Fixed hours per level, scaled by experience and known siblings
+
+- **When:** day 4
+- **Area:** domain
+- **Context:** each step needs an estimate, and the path needs an end date at the profile's daily minutes.
+- **Options considered:** ask the user to estimate each step; a fixed table of hours per level; let an LLM estimate every step.
+- **Choice:** 1, 4, 10, 25 and 50 hours to reach aware through expert. Five or more years of experience multiply by 0.7, two to four years by 0.85. A known sibling skill multiplies by 0.7. Estimates round to 5 minutes. A pure `Schedule` lays the minutes out over days from today.
+- **Why:** deterministic, explainable on screen ("Builds on Vue.js") and testable. Scheduling from a start date means a missed day just moves every date, which the progress check will rely on. Trade-off: the numbers are rough guesses; for the demo profile they give about 52 hours, or 158 days at 20 minutes a day.
+- **Agent's role:** the agent picked the table and factors; they are constants in `Planner`, easy to tune after review.
 - **Commits:**
 - **Looking back:**
 
