@@ -5,7 +5,7 @@ defmodule WaypointWeb.ProfileLiveTest do
   import Waypoint.ProfilesFixtures
   import Waypoint.TaxonomyFixtures
 
-  alias Waypoint.{Profiles, Taxonomy}
+  alias Waypoint.{Gaps, Paths, Profiles, Taxonomy}
 
   setup do
     import_graph!()
@@ -50,8 +50,11 @@ defmodule WaypointWeb.ProfileLiveTest do
       assert html =~ "should be at least 3 character(s)"
     end
 
-    test "edits the goal", %{conn: conn} do
+    test "edits the goal of a profile with a path and asks to read it again", %{conn: conn} do
       profile = profile_fixture()
+      git = Taxonomy.get_skill_by_name("Git")
+      {:ok, _} = Gaps.add_target(profile, %{skill_id: git.id, level: :beginner})
+      {:ok, _} = Paths.build_path(Profiles.get_profile!(profile.id))
       {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}/edit")
 
       view
@@ -60,6 +63,16 @@ defmodule WaypointWeb.ProfileLiveTest do
 
       assert_redirect(view, ~p"/profiles/#{profile}/gaps")
       assert %{goal_kind: :role, goal: "Staff engineer"} = Profiles.get_profile!(profile.id)
+    end
+
+    test "while setting up, editing the goal goes on to the skills step", %{conn: conn} do
+      profile = profile_fixture()
+      {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}/edit")
+      assert has_element?(view, ~s(#setup-step-goal[aria-current="step"]))
+
+      view |> form("#profile-form", profile: %{goal: "Staff engineer"}) |> render_submit()
+
+      assert_redirect(view, ~p"/profiles/#{profile}")
     end
 
     test "returns to the profile when the goal is unchanged", %{conn: conn} do

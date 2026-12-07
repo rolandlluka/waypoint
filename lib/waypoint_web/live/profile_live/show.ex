@@ -2,19 +2,24 @@ defmodule WaypointWeb.ProfileLive.Show do
   @moduledoc """
   A developer's profile: their goal and the skills they have, with levels
   that can be changed in place.
+
+  Until the profile has a path this is the second setup step, and it leads
+  on to the skills the goal needs.
   """
 
   use WaypointWeb, :live_view
 
   import WaypointWeb.ProfileComponents
 
-  alias Waypoint.{Profiles, Taxonomy}
+  alias Waypoint.{Paths, Profiles, Taxonomy}
   alias Waypoint.Profiles.ProfileSkill
 
   @impl true
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash}>
+      <.setup_steps :if={@setup?} profile={@profile} current={:skills} />
+
       <.header>
         {@profile.name}
         <:subtitle>
@@ -34,7 +39,7 @@ defmodule WaypointWeb.ProfileLive.Show do
         </:actions>
       </.header>
 
-      <.profile_tabs profile={@profile} active={:profile} />
+      <.profile_tabs :if={not @setup?} profile={@profile} active={:profile} />
 
       <section id="goal" class="rounded-box border border-base-300 p-4">
         <div class="flex items-center gap-2">
@@ -47,7 +52,13 @@ defmodule WaypointWeb.ProfileLive.Show do
       </section>
 
       <section class="space-y-3">
-        <h2 class="font-semibold">Current skills <span class="opacity-60">({@skill_count})</span></h2>
+        <h2 class="font-semibold">
+          {if @setup?, do: "Skills you already know", else: "Current skills"}
+          <span class="opacity-60">({@skill_count})</span>
+        </h2>
+        <p :if={@setup?} class="text-sm opacity-70">
+          Add each with a level. Waypoint skips what you already cover and builds on what is close.
+        </p>
 
         <.form
           for={@skill_form}
@@ -72,7 +83,13 @@ defmodule WaypointWeb.ProfileLive.Show do
             />
             <.input field={@skill_form[:years]} type="number" label="Years" min="0" />
           </div>
-          <.button variant="primary" phx-disable-with="Adding...">Add skill</.button>
+          <.button
+            id="add-skill"
+            variant={if not @setup?, do: "primary"}
+            phx-disable-with="Adding..."
+          >
+            Add skill
+          </.button>
           <.link navigate={~p"/skills"} class="ml-3 text-sm opacity-70 hover:text-primary">
             Missing from the list? Add it to the skill graph.
           </.link>
@@ -111,7 +128,7 @@ defmodule WaypointWeb.ProfileLive.Show do
               id={"remove-skill-#{profile_skill.id}"}
               phx-click="remove_skill"
               phx-value-id={profile_skill.id}
-              class="ml-auto opacity-0 transition group-hover:opacity-100 focus:opacity-100"
+              class="-m-1 ml-auto p-1 opacity-50 transition hover:opacity-100 focus:opacity-100"
               aria-label={"Remove #{profile_skill.skill.name}"}
             >
               <.icon name="hero-x-mark" class="size-4" />
@@ -119,15 +136,37 @@ defmodule WaypointWeb.ProfileLive.Show do
           </li>
         </ul>
       </section>
+
+      <section
+        :if={@setup?}
+        id="setup-next"
+        class="rounded-box flex flex-col gap-3 border border-primary/40 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <p class="text-sm">
+          Next, Waypoint reads your goal and suggests the skills it needs.
+          <span class="opacity-70">Starting from scratch is fine too.</span>
+        </p>
+        <.button
+          id="continue-setup"
+          variant="primary"
+          navigate={~p"/profiles/#{@profile}/gaps?read=goal"}
+          class="btn btn-primary w-full sm:w-auto"
+        >
+          Suggest skills to learn <.icon name="hero-arrow-right" class="size-4" />
+        </.button>
+      </section>
     </Layouts.app>
     """
   end
 
   @impl true
   def mount(%{"id" => id}, _session, socket) do
+    profile = Profiles.get_profile!(id)
+
     {:ok,
      socket
-     |> assign(:profile, Profiles.get_profile!(id))
+     |> assign(:profile, profile)
+     |> assign(:setup?, not Paths.has_path?(profile))
      |> assign_skill_form(Profiles.change_profile_skill(%ProfileSkill{level: :working}))
      |> load_skills()}
   end

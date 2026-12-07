@@ -20,6 +20,17 @@ defmodule Waypoint.Profiles do
     |> Repo.preload(skills: skills_query())
   end
 
+  @doc "The oldest profile with this name, with its skills, or `nil`."
+  def get_profile_by_name(name) do
+    Repo.one(
+      from p in Profile,
+        where: p.name == ^name,
+        order_by: p.id,
+        limit: 1,
+        preload: [skills: ^skills_query()]
+    )
+  end
+
   def change_profile(%Profile{} = profile, attrs \\ %{}) do
     Profile.changeset(profile, attrs)
   end

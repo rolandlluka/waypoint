@@ -2,19 +2,26 @@ defmodule WaypointWeb.ProfileLive.Gaps do
   @moduledoc """
   Gap analysis for a profile: the skills its goal needs, what is missing, and
   what the developer can skip because they already know it.
+
+  Until the profile has a path this is the last setup step: the review of
+  the suggested skills, whether Claude or the matcher picked them, ending
+  in "Build my path". Opening it with `?read=goal` reads the goal right
+  away, which is how the skills step leads here.
   """
 
   use WaypointWeb, :live_view
 
   import WaypointWeb.ProfileComponents
 
-  alias Waypoint.{Gaps, LLM, Profiles, Taxonomy}
+  alias Waypoint.{Gaps, LLM, Paths, Profiles, Taxonomy}
   alias Waypoint.Gaps.{Gap, GoalSkill}
 
   @impl true
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash}>
+      <.setup_steps :if={@setup?} profile={@profile} current={:targets} />
+
       <.header>
         {@profile.name}
         <:subtitle>
@@ -23,7 +30,7 @@ defmodule WaypointWeb.ProfileLive.Gaps do
         <:actions>
           <.button
             id="read-goal"
-            variant="primary"
+            variant={if not @setup?, do: "primary"}
             phx-click="read_goal"
             disabled={@reading_goal?}
           >
@@ -36,7 +43,7 @@ defmodule WaypointWeb.ProfileLive.Gaps do
         </:actions>
       </.header>
 
-      <.profile_tabs profile={@profile} active={:gaps} />
+      <.profile_tabs :if={not @setup?} profile={@profile} active={:gaps} />
 
       <.goal_reading :if={@goal_reading} result={@goal_reading} />
 
@@ -45,31 +52,6 @@ defmodule WaypointWeb.ProfileLive.Gaps do
         <.summary_tile id="summary-partial" count={@summary.partial} label="to improve" />
         <.summary_tile id="summary-met" count={@summary.met} label="already covered" />
       </div>
-
-      <.form
-        for={@target_form}
-        id="add-target-form"
-        phx-submit="add_target"
-        class="rounded-box border border-base-300 p-4"
-      >
-        <p class="mb-2 text-sm font-semibold">Add a skill the goal needs</p>
-        <div class="grid gap-x-4 sm:grid-cols-[1fr_10rem]">
-          <.input
-            field={@target_form[:skill_id]}
-            type="select"
-            label="Skill"
-            prompt="Pick a skill"
-            options={@skill_options}
-          />
-          <.input
-            field={@target_form[:level]}
-            type="select"
-            label="Level to reach"
-            options={level_options()}
-          />
-        </div>
-        <.button phx-disable-with="Adding...">Add target</.button>
-      </.form>
 
       <ul id="gaps" phx-update="stream" class="divide-y divide-base-300">
         <li id="gaps-empty" class="hidden py-8 text-center text-sm opacity-70 only:block">
@@ -98,7 +80,7 @@ defmodule WaypointWeb.ProfileLive.Gaps do
               id={"remove-target-#{gap.id}"}
               phx-click="remove_target"
               phx-value-id={gap.id}
-              class="ml-auto opacity-0 transition group-hover:opacity-100 focus:opacity-100"
+              class="-m-1 ml-auto p-1 opacity-50 transition hover:opacity-100 focus:opacity-100"
               aria-label={"Remove #{gap.skill.name} from the goal"}
             >
               <.icon name="hero-x-mark" class="size-4" />
@@ -139,6 +121,59 @@ defmodule WaypointWeb.ProfileLive.Gaps do
           </p>
         </li>
       </ul>
+
+      <.form
+        for={@target_form}
+        id="add-target-form"
+        phx-submit="add_target"
+        class="rounded-box border border-base-300 p-4"
+      >
+        <p class="mb-2 text-sm font-semibold">Add a skill the goal needs</p>
+        <div class="grid gap-x-4 sm:grid-cols-[1fr_10rem]">
+          <.input
+            field={@target_form[:skill_id]}
+            type="select"
+            label="Skill"
+            prompt="Pick a skill"
+            options={@skill_options}
+          />
+          <.input
+            field={@target_form[:level]}
+            type="select"
+            label="Level to reach"
+            options={level_options()}
+          />
+        </div>
+        <.button phx-disable-with="Adding...">Add target</.button>
+      </.form>
+
+      <section
+        :if={@setup?}
+        id="setup-next"
+        class="rounded-box flex flex-col gap-3 border border-primary/40 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <p class="text-sm">
+          <%= cond do %>
+            <% @reading_goal? -> %>
+              Reading the goal. The suggestions show up above in a moment.
+            <% to_learn(@summary) == 0 -> %>
+              Add a skill to learn above, then build your path.
+            <% true -> %>
+              {plural(to_learn(@summary), "skill")} to learn. Change a level or remove what you
+              don't want, then build your path.
+          <% end %>
+        </p>
+        <.button
+          id="build-my-path"
+          variant="primary"
+          phx-click="build_path"
+          phx-disable-with="Building..."
+          disabled={@reading_goal? or to_learn(@summary) == 0}
+          class="btn btn-primary w-full sm:w-auto"
+        >
+          Build my path <.icon name="hero-arrow-right" class="size-4" />
+        </.button>
+      </section>
     </Layouts.app>
     """
   end
@@ -238,6 +273,7 @@ defmodule WaypointWeb.ProfileLive.Gaps do
     {:ok,
      socket
      |> assign(:profile, profile)
+     |> assign(:setup?, not Paths.has_path?(profile))
      |> assign(:page_title, "Gaps · #{profile.name}")
      |> assign(:reading_goal?, false)
      |> assign(:goal_reading, nil)
@@ -246,14 +282,37 @@ defmodule WaypointWeb.ProfileLive.Gaps do
   end
 
   @impl true
-  def handle_event("read_goal", _params, socket) do
-    profile = socket.assigns.profile
+  def handle_params(%{"read" => "goal"}, _uri, socket) do
+    if connected?(socket) do
+      {:noreply,
+       socket
+       |> start_reading()
+       |> push_patch(to: ~p"/profiles/#{socket.assigns.profile}/gaps", replace: true)}
+    else
+      {:noreply, socket}
+    end
+  end
 
-    {:noreply,
-     socket
-     |> assign(:reading_goal?, true)
-     |> assign(:goal_reading, nil)
-     |> start_async(:read_goal, fn -> Gaps.read_goal(profile) end)}
+  def handle_params(_params, _uri, socket), do: {:noreply, socket}
+
+  @impl true
+  def handle_event("read_goal", _params, socket) do
+    {:noreply, start_reading(socket)}
+  end
+
+  def handle_event("build_path", _params, socket) do
+    profile = Profiles.get_profile!(socket.assigns.profile.id)
+
+    case Paths.build_path(profile) do
+      {:ok, _path} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "Your path is ready. Here is your first session.")
+         |> push_navigate(to: ~p"/profiles/#{profile}/today")}
+
+      {:error, :no_gaps} ->
+        {:noreply, put_flash(socket, :error, "Add a skill to learn first.")}
+    end
   end
 
   def handle_event("add_target", %{"goal_skill" => params}, socket) do
@@ -304,6 +363,17 @@ defmodule WaypointWeb.ProfileLive.Gaps do
      |> assign(:reading_goal?, false)
      |> put_flash(:error, "Reading the goal failed. Try again, or add skills by hand.")}
   end
+
+  defp start_reading(socket) do
+    profile = socket.assigns.profile
+
+    socket
+    |> assign(:reading_goal?, true)
+    |> assign(:goal_reading, nil)
+    |> start_async(:read_goal, fn -> Gaps.read_goal(profile) end)
+  end
+
+  defp to_learn(summary), do: summary.missing + summary.partial
 
   defp load_gaps(socket) do
     gaps = Gaps.analyze(socket.assigns.profile)

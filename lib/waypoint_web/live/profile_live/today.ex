@@ -38,9 +38,11 @@ defmodule WaypointWeb.ProfileLive.Today do
       >
         <p class="font-medium">No path yet</p>
         <p class="text-sm opacity-70">
-          Build a path from the skills the goal needs, and the first session shows up here.
+          Review the skills the goal needs and build the path. The first session shows up here.
         </p>
-        <.button variant="primary" navigate={~p"/profiles/#{@profile}/path"}>Build my path</.button>
+        <.button id="finish-setup" variant="primary" navigate={~p"/profiles/#{@profile}/gaps"}>
+          Review skills to learn
+        </.button>
       </section>
 
       <div

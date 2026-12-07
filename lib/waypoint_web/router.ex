@@ -17,7 +17,8 @@ defmodule WaypointWeb.Router do
   scope "/", WaypointWeb do
     pipe_through :browser
 
-    get "/", PageController, :home
+    live "/", HomeLive, :index
+    get "/demo", DemoController, :show
 
     live "/profiles", ProfileLive.Index, :index
     live "/profiles/new", ProfileLive.Form, :new

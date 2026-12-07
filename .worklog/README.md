@@ -10,7 +10,7 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 | Interface (API, CLI, UI, other) | Web UI (Phoenix LiveView) |
 | Coding agent(s) and model(s) | Claude Code, Claude Opus 5.5 |
 | LLM used in the agent feature | Claude Opus 5.5 (`claude-opus-5-5`) over the Messages API, with structured outputs |
-| Extensions built, if any | |
+| Extensions built, if any | Daily study sessions with built-in exercises and Undo (Today); a guided first run; Try the demo |
 
 ## Decisions
 
@@ -174,6 +174,15 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Choice:** a milestone takes as many sessions as its minutes need at the daily pace, each with an exercise from a per-level rotation in `Exercises`. A done session is stored by profile, skill and level, so it survives a rebuild. The session that covers the milestone finishes it and raises the skill; Undo takes both back. The schedule gives each milestone whole days, one session a day, and counts from tomorrow once today's session is done. Profiles with a path open on Today, with the roadmap beside the session.
 - **Why:** a judge can work through a concrete session and watch progress move with Claude down. Packing several milestones into one day, as the schedule did before, disagreed with one session a day: a developer who finished a 5-minute last session on time was shown "1 day behind". Trade-offs: with whole days, the rest of a short day goes unused unless the developer starts the next session; built-in exercises are generic per level, and Claude-written ones come last, after the flow and the submission.
 - **Agent's role:** I set the order (Today, guided first run, polish) and built-in exercises first; the agent keyed sessions by skill and level, found the "1 day behind" mismatch while testing, and switched the schedule to whole days.
+- **Commits:** `5da6401`
+
+### D19. A guided first run made of the existing pages
+- **When:** day 4 · **Area:** interface
+- **Context:** `/` opened the profile list and a new profile landed on its detail page, so a first-time user had to find Gap analysis, read the goal, open Learning path, build it, then find Today.
+- **Options considered:** a separate wizard LiveView with its own forms; a setup flag carried through the existing pages; the existing pages in a setup mode while the profile has no path.
+- **Choice:** `/` offers "Create my path" and "Try the demo". Until a profile has a path, its pages show setup steps instead of tabs and one primary action each: Continue, "Suggest skills to learn", "Build my path", which opens Today. The skills step opens the review with `?read=goal`, which reads the goal once and drops the parameter, so Claude's picks and the matcher's fallback land in the same editable list. `/demo` opens Sam, recreating the profile from `Waypoint.Demo` if it was deleted.
+- **Why:** setup state comes from the data, so a half-finished profile resumes where it stopped, and the flow reuses tested screens instead of copying them. An explicit `?read=goal` means a reload never calls Claude again. Trade-off: those pages carry two layouts, and editing the goal during setup goes on to the skills step instead of D16's "read it again" prompt.
+- **Agent's role:** I set the flow (create, skills, review, build, Today) and asked for a demo route; the agent chose a setup mode from the data over a wizard, made the read explicit, and moved the add form below the review list after a browser check.
 - **Commits:**
 
 ---

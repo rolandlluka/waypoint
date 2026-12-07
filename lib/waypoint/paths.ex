@@ -35,6 +35,11 @@ defmodule Waypoint.Paths do
     MapSet.new(Repo.all(from s in LearningStep, distinct: true, select: s.profile_id))
   end
 
+  @doc "True once the profile has a path to work through."
+  def has_path?(%Profile{id: profile_id}) do
+    Repo.exists?(from s in LearningStep, where: s.profile_id == ^profile_id)
+  end
+
   @doc "The profile's steps in order, with their skill and session progress."
   def list_steps(%Profile{id: profile_id} = profile) do
     from(s in LearningStep,

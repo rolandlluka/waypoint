@@ -6,7 +6,7 @@ defmodule WaypointWeb.ProfileGapsLiveTest do
   import Waypoint.ProfilesFixtures
   import Waypoint.TaxonomyFixtures
 
-  alias Waypoint.{Gaps, Taxonomy}
+  alias Waypoint.{Gaps, Paths, Profiles, Taxonomy}
 
   setup do
     import_graph!()
@@ -83,9 +83,26 @@ defmodule WaypointWeb.ProfileGapsLiveTest do
     refute has_element?(view, "#gaps-#{target.id}")
   end
 
-  test "is reachable from the profile tabs", %{conn: conn, profile: profile} do
+  test "shows the setup steps until there is a path, then the tabs", %{
+    conn: conn,
+    profile: profile,
+    elixir: elixir
+  } do
+    {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}/gaps")
+    assert has_element?(view, ~s(#setup-step-targets[aria-current="step"]))
+    refute has_element?(view, "#profile-tabs")
+
+    {:ok, _} = Gaps.add_target(profile, %{skill_id: elixir.id, level: :beginner})
+    {:ok, _} = Paths.build_path(Profiles.get_profile!(profile.id))
     {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}")
 
     assert has_element?(view, ~s(#profile-tabs a[href="/profiles/#{profile.id}/gaps"]))
+    refute has_element?(view, "#setup-steps")
+  end
+
+  test "Build my path waits for a skill to learn", %{conn: conn, profile: profile} do
+    {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}/gaps")
+
+    assert has_element?(view, "#build-my-path[disabled]")
   end
 end

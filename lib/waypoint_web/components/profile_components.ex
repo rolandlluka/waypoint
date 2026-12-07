@@ -30,6 +30,91 @@ defmodule WaypointWeb.ProfileComponents do
     """
   end
 
+  @setup_steps [goal: "Your goal", skills: "Skills you know", targets: "Skills to learn"]
+
+  @doc """
+  Where a new profile is in getting to its first session. Shown instead of
+  the tabs until the profile has a path; finished steps link back.
+  """
+  attr :profile, :map, default: nil
+  attr :current, :atom, values: Keyword.keys(@setup_steps), required: true
+
+  def setup_steps(assigns) do
+    current = Enum.find_index(@setup_steps, &(elem(&1, 0) == assigns.current))
+
+    steps =
+      for {{key, label}, index} <- Enum.with_index(@setup_steps ++ [session: "First session"]) do
+        state =
+          cond do
+            index < current -> :done
+            index == current -> :current
+            true -> :upcoming
+          end
+
+        href = if state == :done, do: setup_href(key, assigns.profile)
+        %{key: key, label: label, number: index + 1, state: state, href: href}
+      end
+
+    assigns = assign(assigns, :steps, steps)
+
+    ~H"""
+    <ol
+      id="setup-steps"
+      class="grid grid-cols-4 gap-2 border-b border-base-300 pb-3 text-xs sm:text-sm"
+    >
+      <li
+        :for={step <- @steps}
+        id={"setup-step-#{step.key}"}
+        aria-current={step.state == :current && "step"}
+      >
+        <.link
+          :if={step.href}
+          navigate={step.href}
+          class="flex flex-col gap-1 transition hover:text-primary sm:flex-row sm:items-center sm:gap-2"
+        >
+          <.setup_number step={step} /> {step.label}
+        </.link>
+        <span
+          :if={!step.href}
+          class={[
+            "flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2",
+            step.state == :current && "font-medium text-primary",
+            step.state == :upcoming && "opacity-60"
+          ]}
+        >
+          <.setup_number step={step} /> {step.label}
+        </span>
+      </li>
+    </ol>
+    """
+  end
+
+  attr :step, :map, required: true
+
+  defp setup_number(assigns) do
+    ~H"""
+    <span class={[
+      "flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+      case @step.state do
+        :done -> "bg-success/15 text-success"
+        :current -> "bg-primary text-primary-content"
+        :upcoming -> "border border-base-300"
+      end
+    ]}>
+      <%= if @step.state == :done do %>
+        <.icon name="hero-check" class="size-3.5" />
+      <% else %>
+        {@step.number}
+      <% end %>
+    </span>
+    """
+  end
+
+  defp setup_href(_key, nil), do: nil
+  defp setup_href(:goal, profile), do: ~p"/profiles/#{profile}/edit"
+  defp setup_href(:skills, profile), do: ~p"/profiles/#{profile}"
+  defp setup_href(:targets, profile), do: ~p"/profiles/#{profile}/gaps"
+
   attr :navigate, :string, required: true
   attr :active, :boolean, default: false
   slot :inner_block, required: true
