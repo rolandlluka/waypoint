@@ -119,6 +119,41 @@ defmodule Waypoint.ProfilesTest do
     end
   end
 
+  describe "levels from progress" do
+    setup do
+      %{profile: profile_fixture(), php: Taxonomy.get_skill_by_name("PHP")}
+    end
+
+    test "raise_skill_level/3 adds or raises, never lowers", %{profile: profile, php: php} do
+      assert {:ok, %ProfileSkill{level: :aware}} =
+               Profiles.raise_skill_level(profile, php.id, :aware)
+
+      assert {:ok, %ProfileSkill{level: :working}} =
+               Profiles.raise_skill_level(profile, php.id, :working)
+
+      assert {:ok, %ProfileSkill{level: :working}} =
+               Profiles.raise_skill_level(profile, php.id, :beginner)
+    end
+
+    test "lower_skill_level/3 steps down only from that level", %{profile: profile, php: php} do
+      profile_skill_fixture(profile, php, %{level: :beginner})
+
+      assert {:ok, %ProfileSkill{level: :beginner}} =
+               Profiles.lower_skill_level(profile, php.id, :working)
+
+      assert {:ok, %ProfileSkill{level: :aware}} =
+               Profiles.lower_skill_level(profile, php.id, :beginner)
+
+      assert {:ok, _deleted} = Profiles.lower_skill_level(profile, php.id, :aware)
+      assert Profiles.get_profile!(profile.id).skills == []
+    end
+  end
+
+  test "previous_level/1 steps down and stops below aware" do
+    assert ProfileSkill.previous_level(:working) == :beginner
+    assert ProfileSkill.previous_level(:aware) == nil
+  end
+
   test "levels rank from aware to expert" do
     assert ProfileSkill.levels() == [:aware, :beginner, :working, :advanced, :expert]
     assert ProfileSkill.rank(:aware) == 1

@@ -67,6 +67,41 @@ defmodule Waypoint.Profiles do
 
   def remove_skill(%ProfileSkill{} = profile_skill), do: Repo.delete(profile_skill)
 
+  @doc """
+  Raises a skill to `level`, adding it if the profile lacks it.
+
+  A level that is already as high or higher is kept.
+  """
+  def raise_skill_level(%Profile{} = profile, skill_id, level) do
+    case Repo.get_by(ProfileSkill, profile_id: profile.id, skill_id: skill_id) do
+      nil ->
+        add_skill(profile, %{skill_id: skill_id, level: level})
+
+      %ProfileSkill{level: current} = profile_skill ->
+        if ProfileSkill.rank(current) >= ProfileSkill.rank(level),
+          do: {:ok, profile_skill},
+          else: update_skill(profile_skill, %{level: level})
+    end
+  end
+
+  @doc """
+  Undoes `raise_skill_level/3`: when the skill is at `level`, moves it one
+  level down, or removes it if `level` is `:aware`. Any other level is kept,
+  since the profile has changed since.
+  """
+  def lower_skill_level(%Profile{} = profile, skill_id, level) do
+    case Repo.get_by(ProfileSkill, profile_id: profile.id, skill_id: skill_id) do
+      %ProfileSkill{level: ^level} = profile_skill ->
+        case ProfileSkill.previous_level(level) do
+          nil -> Repo.delete(profile_skill)
+          below -> update_skill(profile_skill, %{level: below})
+        end
+
+      other ->
+        {:ok, other}
+    end
+  end
+
   defp skills_query do
     from ps in ProfileSkill,
       join: s in assoc(ps, :skill),

@@ -53,5 +53,16 @@ if Enum.all?(Profiles.list_profiles(), &(&1.name != "Sam (demo)")) do
     {:ok, _} = Profiles.add_skill(sam, %{skill_id: skill.id, level: level, years: years})
   end
 
-  IO.puts("Created the demo profile #{sam.name}")
+  {:ok, _targets} = Waypoint.Gaps.suggest_targets(sam)
+
+  started_on = Date.add(Date.utc_today(), -5)
+  sam = Profiles.get_profile!(sam.id)
+  {:ok, %{steps: [first | _]}} = Waypoint.Paths.build_path(sam, today: started_on)
+
+  {:ok, _step} =
+    Waypoint.Paths.complete_step(sam, first,
+      now: DateTime.new!(Date.add(started_on, 1), ~T[08:40:00], "Etc/UTC")
+    )
+
+  IO.puts("Created the demo profile #{sam.name}, five days into a path with one step done")
 end

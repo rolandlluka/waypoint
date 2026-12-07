@@ -2,8 +2,9 @@ defmodule Waypoint.Paths.LearningStep do
   @moduledoc """
   One step of a learning path: bring one skill up by one level.
 
-  `level` is the level the step reaches, `minutes` the estimated study time
-  and `note` why the estimate is shorter, if it is.
+  `level` is the level the step reaches, `minutes` the estimated study time,
+  `note` why the estimate is shorter, if it is, and `completed_at` when it was
+  marked done.
   """
 
   use Ecto.Schema
@@ -16,10 +17,13 @@ defmodule Waypoint.Paths.LearningStep do
     field :level, Ecto.Enum, values: ProfileSkill.level_mappings()
     field :minutes, :integer
     field :note, :string
+    field :completed_at, :utc_datetime
 
     belongs_to :profile, Profile
     belongs_to :skill, Skill
 
     timestamps(type: :utc_datetime)
   end
+
+  def done?(%__MODULE__{completed_at: completed_at}), do: not is_nil(completed_at)
 end

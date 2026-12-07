@@ -149,7 +149,7 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Choice:** one step per level climbed. A child's level N waits until its parent reaches level N+1 (or the parent's target, if lower). Among ready steps the lowest level goes first, then graph order.
 - **Why:** small steps make progress visible, and the spiral reaches the basics of every target early instead of mastering Elixir before touching Phoenix. The ordering is a pure, tested `Planner` function, so the LLM feature can later propose a different order and be checked against the same rules. Trade-off: steps of very different sizes, from 40 minutes to 7 hours.
 - **Agent's role:** the agent designed the ordering rule and wrote tests that pin down the exact order for a small graph.
-- **Commits:**
+- **Commits:** `298812e`
 - **Looking back:**
 
 ---
@@ -163,6 +163,34 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 - **Choice:** 1, 4, 10, 25 and 50 hours to reach aware through expert. Five or more years of experience multiply by 0.7, two to four years by 0.85. A known sibling skill multiplies by 0.7. Estimates round to 5 minutes. A pure `Schedule` lays the minutes out over days from today.
 - **Why:** deterministic, explainable on screen ("Builds on Vue.js") and testable. Scheduling from a start date means a missed day just moves every date, which the progress check will rely on. Trade-off: the numbers are rough guesses; for the demo profile they give about 52 hours, or 158 days at 20 minutes a day.
 - **Agent's role:** the agent picked the table and factors; they are constants in `Planner`, easy to tune after review.
+- **Commits:** `298812e`
+- **Looking back:**
+
+---
+
+### D12. Finishing a step raises the skill in the profile
+
+- **When:** day 4
+- **Area:** domain
+- **Context:** the progress check must tell what is done and what is next. Profile, gaps and path all describe the same skills, so a finished step has to show up in all three.
+- **Options considered:** keep "done" only on the step; raise the profile skill to the step's level when it is marked done.
+- **Choice:** `complete_step` sets `completed_at` and calls `Profiles.raise_skill_level/3` in one transaction. `reopen_step` takes the level back, but only if nobody changed that skill since. A higher level the user entered is never lowered.
+- **Why:** the profile becomes the single truth about what someone knows, so gap analysis and every rebuild see the progress without extra rules. Trade-off: "done" is self-reported; a step marked done by mistake raises the skill until it is reopened.
+- **Agent's role:** the agent proposed the feedback loop and the undo rule while designing the progress check.
+- **Commits:**
+- **Looking back:**
+
+---
+
+### D13. Behind is measured against a stored finish date; rebuilds keep finished steps
+
+- **When:** day 4
+- **Area:** domain
+- **Context:** the brief asks what happens when the path changes, and the challenge page asks for a path that "still works after a day you missed".
+- **Options considered:** schedule from the date the path was built and highlight overdue steps; always schedule the remaining steps from today and compare with a stored planned finish; recompute the whole path every day.
+- **Choice:** a `learning_paths` row stores `planned_finish_on` when the path is built. Remaining steps are always scheduled from today, so a missed day moves the projected finish and shows "N days behind". A rebuild keeps finished steps at the top, replans the rest, resets the baseline, and returns a `Diff` of added and dropped steps, time and finish date. The path page previews that diff when the goal or skills have changed since the last build. Date-dependent functions take `today:` so tests and seeds can move the clock.
+- **Why:** nothing is ever "overdue": the plan just slides, and the user sees the cost in days. A rebuild never loses work. Trade-off: resetting the baseline on rebuild means a rebuild also forgives days behind.
+- **Agent's role:** the agent designed the baseline and diff, and seeded the demo profile five days into its path with one step done, so the video can show "3 days behind" without waiting.
 - **Commits:**
 - **Looking back:**
 
