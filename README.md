@@ -26,7 +26,7 @@ mix setup
 mix phx.server
 ```
 
-Open [localhost:4000](http://localhost:4000) and choose **Create my path**, or **Try the demo** to open Sam, a PHP developer moving to Elixir who is a few days into a path.
+Open [localhost:4000](http://localhost:4000), name a goal and the skills you already use, and choose **Review suggested skills**. Or choose **Try Sam's demo** to open Sam, a PHP developer moving to Elixir who is a few days into a path.
 
 ## Claude and the fallback
 
@@ -40,7 +40,7 @@ Or put the line `ANTHROPIC_API_KEY=your-key` in a `.env` file in the project fol
 
 The fallback is easy to see:
 
-- **No key:** start the server without `ANTHROPIC_API_KEY`. Reading a goal falls back to the matcher, with a banner that says "no API key is set".
+- **No key:** start the server without `ANTHROPIC_API_KEY`, in the environment or in `.env`. Reading a goal falls back to the matcher, with a banner that says "no API key is set".
 - **Rejected key:** start it with `ANTHROPIC_API_KEY=invalid mix phx.server`. The banner says the key was rejected.
 - **Repeated failures:** after three failed calls in a row, a circuit breaker skips Claude for a minute, so a dead API costs one timeout instead of one per click.
 
@@ -50,10 +50,10 @@ Either way, the suggested skills land in the same editable list, so the rest of 
 
 | Capability | In the app | In the code |
 |---|---|---|
-| Skill profile | Create my path, then Skills you know; the Profile tab later | `Waypoint.Profiles` |
-| Gap analysis | Skills to learn (the Gaps tab): missing, to improve and covered, with editable levels | `Waypoint.Gaps`, `Gaps.Analysis` |
-| Learning path | The roadmap on Today and the Path tab: ordered milestones with estimates and a finish date | `Paths.Planner`, `Paths.Schedule` |
-| Progress check | Today: one session with a "Done when" line, Mark done and Undo, days behind or ahead; a rebuild preview when the goal or skills change | `Paths.Session`, `Paths.Progress`, `Paths.Diff` |
+| Skill profile | The start page: a goal, the skills you already use, years of experience and minutes a day; the Profile tab later, with a level per skill | `Waypoint.Profiles` |
+| Gap analysis | Skills to learn during setup, then the Gap analysis tab: missing, to improve and covered, with editable levels | `Waypoint.Gaps`, `Gaps.Analysis` |
+| Learning path | The roadmap on Today and the Learning path tab: ordered milestones with estimates and a finish date | `Paths.Planner`, `Paths.Schedule` |
+| Progress check | Today: one session with a "Done when" line, Mark session done and Undo, days behind or ahead; a rebuild preview when the goal or skills change | `Paths.Session`, `Paths.Progress`, `Paths.Diff` |
 | Agent feature | "Read goal with Claude", run automatically during setup, with reasons per skill and the fallback above | `Gaps.GoalReader`, `Waypoint.LLM` |
 
 ## Tests
