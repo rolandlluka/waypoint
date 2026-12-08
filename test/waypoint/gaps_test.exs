@@ -215,4 +215,31 @@ defmodule Waypoint.GapsTest do
     assert {:error, :in_use} = Taxonomy.delete_custom_skill(phoenix)
     assert {:error, :has_children} = Taxonomy.delete_custom_skill(elixir)
   end
+
+  describe "raise_met_targets/1" do
+    test "moves each met target one level above the learner, except at expert", %{
+      profile: profile,
+      elixir: elixir
+    } do
+      php = Taxonomy.get_skill_by_name("PHP")
+      profile_skill_fixture(profile, php, %{level: :expert})
+
+      {:ok, mysql} =
+        Gaps.add_target(profile, %{
+          skill_id: Taxonomy.get_skill_by_name("MySQL").id,
+          level: :working
+        })
+
+      {:ok, php_target} = Gaps.add_target(profile, %{skill_id: php.id, level: :advanced})
+      {:ok, missing} = Gaps.add_target(profile, %{skill_id: elixir.id, level: :working})
+      profile = Profiles.get_profile!(profile.id)
+
+      assert Gaps.raises(Gaps.analyze(profile)) == [{mysql.id, :expert}]
+      assert {:ok, 1} = Gaps.raise_met_targets(profile)
+
+      assert Gaps.get_target!(profile, mysql.id).level == :expert
+      assert Gaps.get_target!(profile, php_target.id).level == :advanced
+      assert Gaps.get_target!(profile, missing.id).level == :working
+    end
+  end
 end

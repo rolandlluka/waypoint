@@ -106,5 +106,26 @@ defmodule WaypointWeb.ProfileGapsLiveTest do
     {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}/gaps")
 
     assert has_element?(view, "#build-my-path[disabled]")
+    assert has_element?(view, "#setup-next", "Add a skill to learn above")
+    refute has_element?(view, "#goal-covered")
+  end
+
+  test "a goal the learner already meets offers to aim higher or change the goal", %{
+    conn: conn,
+    profile: profile
+  } do
+    mysql = Taxonomy.get_skill_by_name("MySQL")
+    {:ok, target} = Gaps.add_target(profile, %{skill_id: mysql.id, level: :working})
+    {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}/gaps")
+
+    assert has_element?(view, "#goal-covered", "You already cover this goal")
+    assert has_element?(view, ~s(#choose-another-goal[href="/profiles/#{profile.id}/edit"]))
+    refute has_element?(view, "#setup-next")
+
+    view |> element("#raise-targets") |> render_click()
+
+    assert Gaps.get_target!(profile, target.id).level == :expert
+    refute has_element?(view, "#goal-covered")
+    refute has_element?(view, "#build-my-path[disabled]")
   end
 end

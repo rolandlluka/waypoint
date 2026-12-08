@@ -9,8 +9,8 @@ defmodule Waypoint.Gaps do
   require Logger
 
   alias Waypoint.Repo
-  alias Waypoint.Gaps.{Analysis, GoalMatcher, GoalReader, GoalSkill}
-  alias Waypoint.Profiles.Profile
+  alias Waypoint.Gaps.{Analysis, Gap, GoalMatcher, GoalReader, GoalSkill}
+  alias Waypoint.Profiles.{Profile, ProfileSkill}
   alias Waypoint.Taxonomy
 
   def list_targets(%Profile{id: profile_id}) do
@@ -95,6 +95,42 @@ defmodule Waypoint.Gaps do
   end
 
   def remove_target(%GoalSkill{} = goal_skill), do: Repo.delete(goal_skill)
+
+  @doc """
+  For a goal the developer already meets, the target each met gap would move
+  to: one level above what the developer has. A skill they have at `:expert`
+  has nowhere to go and is left out. Returns `{target_id, level}` pairs.
+  """
+  @spec raises([Gap.t()]) :: [{integer(), atom()}]
+  def raises(gaps) do
+    for %Gap{status: :met} = gap <- gaps,
+        level = next_level(Gap.effective_level(gap)),
+        do: {gap.id, level}
+  end
+
+  @doc """
+  Raises each target the profile already meets by one level above its own,
+  so a goal with nothing left to learn becomes a path again. The raised
+  targets count as the user's choice. Returns how many changed.
+  """
+  def raise_met_targets(%Profile{} = profile) do
+    raises = profile |> analyze() |> raises()
+
+    Repo.transact(fn ->
+      for {id, level} <- raises do
+        {:ok, _target} = update_target_level(get_target!(profile, id), %{level: level})
+      end
+
+      {:ok, length(raises)}
+    end)
+  end
+
+  defp next_level(level) do
+    case Enum.drop_while(ProfileSkill.levels(), &(&1 != level)) do
+      [_level, next | _higher] -> next
+      _top_or_none -> nil
+    end
+  end
 
   @doc """
   Compares the profile's skills with its targets.

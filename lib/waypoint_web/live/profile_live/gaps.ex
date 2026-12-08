@@ -144,7 +144,43 @@ defmodule WaypointWeb.ProfileLive.Gaps do
       </.form>
 
       <section
-        :if={@setup?}
+        :if={@setup? and @covered? and not @reading_goal?}
+        id="goal-covered"
+        class="rounded-box space-y-3 border border-success/40 bg-success/5 p-4"
+      >
+        <div class="flex gap-3">
+          <.icon name="hero-check-badge" class="size-6 shrink-0 text-success" />
+          <div class="space-y-1">
+            <p class="font-medium">You already cover this goal</p>
+            <p class="text-sm opacity-80">
+              Every skill it needs is at or above the level it asks for, so there is nothing
+              to plan yet. Aim higher on these skills, or choose a goal that takes you
+              somewhere new.
+            </p>
+          </div>
+        </div>
+        <div class="flex flex-col gap-2 sm:flex-row sm:justify-end">
+          <.button
+            :if={@raisable > 0}
+            id="raise-targets"
+            phx-click="raise_targets"
+            phx-disable-with="Raising..."
+            class="btn btn-primary w-full sm:w-auto"
+          >
+            <.icon name="hero-arrow-trending-up" class="size-4" /> Aim one level higher
+          </.button>
+          <.button
+            id="choose-another-goal"
+            navigate={~p"/profiles/#{@profile}/edit"}
+            class={["btn w-full sm:w-auto", @raisable == 0 && "btn-primary"]}
+          >
+            Choose another goal
+          </.button>
+        </div>
+      </section>
+
+      <section
+        :if={@setup? and not (@covered? and not @reading_goal?)}
         id="setup-next"
         class="rounded-box flex flex-col gap-3 border border-primary/40 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between"
       >
@@ -329,6 +365,15 @@ defmodule WaypointWeb.ProfileLive.Gaps do
     end
   end
 
+  def handle_event("raise_targets", _params, socket) do
+    {:ok, count} = Gaps.raise_met_targets(socket.assigns.profile)
+
+    {:noreply,
+     socket
+     |> put_flash(:info, "Raised #{plural(count, "target")} to one level above yours.")
+     |> load_gaps()}
+  end
+
   def handle_event("set_target_level", %{"goal_skill_id" => id, "level" => level}, socket) do
     goal_skill = Gaps.get_target!(socket.assigns.profile, id)
 
@@ -379,8 +424,12 @@ defmodule WaypointWeb.ProfileLive.Gaps do
     gaps = Gaps.analyze(socket.assigns.profile)
     targeted = MapSet.new(gaps, & &1.skill.id)
 
+    summary = Gaps.summary(gaps)
+
     socket
-    |> assign(:summary, Gaps.summary(gaps))
+    |> assign(:summary, summary)
+    |> assign(:covered?, summary.met > 0 and to_learn(summary) == 0)
+    |> assign(:raisable, length(Gaps.raises(gaps)))
     |> SkillPicker.put_choices(Enum.reject(Taxonomy.outline(), &MapSet.member?(targeted, &1.id)))
     |> stream(:gaps, gaps, reset: true)
   end
