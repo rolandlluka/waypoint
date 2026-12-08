@@ -8,11 +8,14 @@ defmodule SessionExport do
   reviewer needs to follow the work: each user and assistant message with its
   text, tool calls and tool results, in order, with a timestamp.
 
-  Then it redacts what must not be published: home and temp paths, Claude's
-  per-project folder names (which name other local projects), emails, UUIDs,
-  API keys, the local username (`$USER`) and any words listed one per line in
-  an optional words file, such as an email domain or the name of another
-  project mentioned in a command. Images become a placeholder, and injected
+  Then it redacts what must not be published. Paths inside this repository
+  become relative to it, so `/Users/me/code/waypoint/lib/x.ex` reads
+  `lib/x.ex`, and every other path under the home folder becomes
+  `<local-path>`. Temp paths, Claude's per-project folder names (which name
+  other local projects), emails, UUIDs, API keys, the local username
+  (`$USER`) and any words listed one per line in an optional words file,
+  such as an email domain or the name of another project mentioned in a
+  command, are replaced too. Images become a placeholder, and injected
   `<system-reminder>` blocks and model thinking are left out.
 
   Usage:
@@ -20,9 +23,9 @@ defmodule SessionExport do
       elixir agent-logs/export.exs SESSION.jsonl OUTPUT.jsonl [WORDS_FILE]
   """
 
+  @reminders {~r/<system-reminder>.*?<\/system-reminder>\s*/s, ""}
+
   @redactions [
-    {~r/<system-reminder>.*?<\/system-reminder>\s*/s, ""},
-    {~r{/Users/[^/\s"'`]+}, "~"},
     {~r{(?:/private)?/tmp/claude-\d+}, "<tmp>"},
     {~r/\bclaude-\d{3,}\b/, "claude-<uid>"},
     {~r/-Users-[A-Za-z0-9._-]+/, "<claude-project-dir>"},
@@ -36,7 +39,10 @@ defmodule SessionExport do
 
   def run([source, target | words_file]) when length(words_file) <= 1 do
     words = [System.fetch_env!("USER") | Enum.flat_map(words_file, &read_words/1)]
-    redactions = @redactions ++ Enum.map(words, &{literal_pattern(&1), "<redacted>"})
+
+    redactions =
+      [@reminders | local_paths()] ++
+        @redactions ++ Enum.map(words, &{literal_pattern(&1, "i"), "<redacted>"})
 
     lines =
       source
@@ -68,7 +74,21 @@ defmodule SessionExport do
     |> Enum.reject(&(&1 == ""))
   end
 
-  defp literal_pattern(word), do: Regex.compile!(Regex.escape(word), "i")
+  defp local_paths do
+    root = Path.expand("..", __DIR__)
+    home_root = String.replace_prefix(root, System.user_home!(), "~")
+
+    Enum.flat_map(
+      [root, home_root],
+      &[{literal_pattern(&1 <> "/"), ""}, {literal_pattern(&1), "."}]
+    ) ++
+      [
+        {~r{/Users/[^\s"'`)\]]+}, "<local-path>"},
+        {~r{(?<![\w.~])~/[^\s"'`)\]]+}, "<local-path>"}
+      ]
+  end
+
+  defp literal_pattern(text, opts \\ ""), do: Regex.compile!(Regex.escape(text), opts)
 
   defp decode(line) do
     case JSON.decode(line) do

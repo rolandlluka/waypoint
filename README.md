@@ -70,7 +70,7 @@ mix test
 - `AGENTS.md`: the Phoenix generator's guidelines for coding agents.
 - `.claude/`: Claude Code settings and a hook that formats Elixir files after each edit.
 - `.worklog/README.md`: the decision log.
-- `agent-logs/claude-code-session.jsonl`: the Claude Code session that built Waypoint, exported by `agent-logs/export.exs`. It keeps the messages, tool calls and tool results, and removes paths, emails, account and other IDs, API keys and the local username.
+- `agent-logs/claude-code-session.jsonl`: the Claude Code session that built Waypoint, exported by `agent-logs/export.exs`. It keeps the messages, tool calls and tool results. Paths inside the repository are made relative to it; other local paths, emails, account and other IDs, API keys and the local username are removed.
 
 To export a session again, pass its log and, optionally, a file of extra words to redact, one per line:
 
