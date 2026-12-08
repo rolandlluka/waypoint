@@ -140,6 +140,17 @@ defmodule WaypointWeb.ProfileLiveTest do
       assert has_element?(view, ~s(#skill-picker-search[value=""]))
     end
 
+    test "adds a skill missing from the graph from the picker", %{conn: conn, profile: profile} do
+      {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}")
+
+      view |> element("#skill-picker-search") |> render_change(%{"skill_search" => "Elm"})
+      view |> element("#skill-picker-create") |> render_click()
+      view |> form("#add-skill-form", profile_skill: %{level: "beginner"}) |> render_submit()
+
+      assert [%{level: :beginner, skill: %{name: "Elm", source: :custom}}] =
+               Profiles.get_profile!(profile.id).skills
+    end
+
     test "asks for a skill when none is picked", %{conn: conn, profile: profile} do
       {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}")
 

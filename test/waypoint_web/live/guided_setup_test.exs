@@ -44,6 +44,26 @@ defmodule WaypointWeb.GuidedSetupTest do
     assert has_element?(view, "#goal-kind-project input[checked]")
   end
 
+  test "adds a skill missing from the graph without losing the draft", %{conn: conn} do
+    php = Taxonomy.get_skill_by_name("PHP")
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    view |> form("#start-form", profile: %{goal: "Elm frontend developer"}) |> render_change()
+    view |> element("#known-#{php.id}") |> render_click()
+    view |> element("#known-picker-search") |> render_change(%{"skill_search" => " Elm "})
+    view |> element("#known-picker-create") |> render_click()
+
+    elm = Taxonomy.get_skill_by_name("Elm")
+    assert elm.source == :custom
+    assert has_element?(view, ~s(#known-#{elm.id}[aria-pressed="true"]))
+    assert has_element?(view, "#route-start", "PHP · Elm")
+    assert has_element?(view, "#route-goal", "Elm frontend developer")
+
+    view |> element("#known-picker-search") |> render_change(%{"skill_search" => "elm"})
+    view |> element("#known-picker-create") |> render_click()
+    assert has_element?(view, "#known-picker-notice", "“elm” is already on your list.")
+  end
+
   test "asks for a goal before it saves anything", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/")
 

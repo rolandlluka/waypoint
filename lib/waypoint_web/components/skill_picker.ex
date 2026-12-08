@@ -9,7 +9,9 @@ defmodule WaypointWeb.SkillPicker do
   so "php" also offers Laravel. Picking a skill fills a hidden `skill_id`
   input, so the form around the picker submits as before. With the field
   focused, the arrow keys move through the matches and Enter picks the
-  first one.
+  first one. When nothing matches, the picker offers to add the search to
+  the skill graph as a new skill and picks it, so a half-filled form is
+  never left behind to add one.
 
   A LiveView calls `attach/2` on mount and `put_choices/2` whenever the
   skills on offer change. The picker keeps its state in the `:skill_picker`
@@ -22,15 +24,17 @@ defmodule WaypointWeb.SkillPicker do
 
   import Phoenix.LiveView, only: [attach_hook: 4]
 
+  alias Waypoint.Taxonomy
   alias Waypoint.Taxonomy.Skill
 
-  defstruct choices: [], query: "", picked: nil, open?: false, on_pick: nil
+  defstruct choices: [], query: "", picked: nil, open?: false, on_pick: nil, notice: nil
 
   @type t :: %__MODULE__{
           choices: [Waypoint.Taxonomy.Tree.entry()],
           query: String.t(),
           picked: Waypoint.Taxonomy.Tree.entry() | nil,
           open?: boolean(),
+          notice: String.t() | nil,
           on_pick:
             (Phoenix.LiveView.Socket.t(), Waypoint.Taxonomy.Tree.entry() ->
                Phoenix.LiveView.Socket.t())
@@ -84,7 +88,7 @@ defmodule WaypointWeb.SkillPicker do
 
   @doc "Starts a new search, letting go of any picked skill."
   def search(%__MODULE__{} = picker, query) do
-    %{picker | query: query, picked: nil, open?: true}
+    %{picker | query: query, picked: nil, open?: true, notice: nil}
   end
 
   @doc "Picks the entry with the given id, if it is on offer."
@@ -139,6 +143,20 @@ defmodule WaypointWeb.SkillPicker do
     end
   end
 
+  defp handle_event("create_skill", _params, socket) do
+    picker = socket.assigns.skill_picker
+
+    case Taxonomy.create_custom_skill(%{name: picker.query}) do
+      {:ok, skill} ->
+        entry = %{id: skill.id, skill: skill, depth: 0, path: []}
+        socket = assign(socket, :skill_picker, %{picker | choices: picker.choices ++ [entry]})
+        handle_event("pick_skill", %{"id" => to_string(skill.id)}, socket)
+
+      {:error, changeset} ->
+        {:halt, assign(socket, :skill_picker, %{picker | notice: create_error(changeset)})}
+    end
+  end
+
   defp handle_event("open_skills", _params, socket) do
     {:halt, update(socket, :skill_picker, &%{&1 | open?: true})}
   end
@@ -148,6 +166,20 @@ defmodule WaypointWeb.SkillPicker do
   end
 
   defp handle_event(_event, _params, socket), do: {:cont, socket}
+
+  defp create_error(%{errors: errors} = changeset) do
+    name = Ecto.Changeset.get_field(changeset, :name)
+
+    case errors[:name] do
+      {_message, opts} = error ->
+        if opts[:constraint] == :unique,
+          do: "“#{name}” is already on your list.",
+          else: "The name #{translate_error(error)}."
+
+      nil ->
+        "That skill couldn't be added."
+    end
+  end
 
   @doc """
   Renders the picker, for a form's `skill_id` field or, without a field,
@@ -247,9 +279,22 @@ defmodule WaypointWeb.SkillPicker do
               </span>
             </button>
           </li>
-          <li :if={@matches == []} id={"#{@id}-no-match"} class="px-3 py-2 text-sm">
-            <span class="opacity-70">No skill matches “{@picker.query}”.</span>
-            <.link navigate={~p"/skills"} class="link link-primary">Add it to the skill graph</.link>
+          <li :if={@matches == []} id={"#{@id}-no-match"} class="space-y-1 px-3 py-2 text-sm">
+            <p class="opacity-70">No skill matches “{String.trim(@picker.query)}”.</p>
+            <p :if={@picker.notice} id={"#{@id}-notice"} class="text-error">{@picker.notice}</p>
+            <button
+              :if={is_nil(@picker.notice)}
+              type="button"
+              id={"#{@id}-create"}
+              role="option"
+              aria-selected="false"
+              phx-click="create_skill"
+              data-name={String.trim(@picker.query)}
+              class="-mx-2 flex items-center gap-1.5 rounded-field px-2 py-1 font-medium text-primary transition hover:bg-base-200 focus:bg-base-200 focus:outline-none"
+            >
+              <.icon name="hero-plus" class="size-4" />
+              Add “{String.trim(@picker.query)}” as a new skill
+            </button>
           </li>
         </ul>
       </div>

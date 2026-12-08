@@ -320,9 +320,13 @@ defmodule WaypointWeb.HomeLive do
   end
 
   defp add_known(socket, entry) do
-    if known?(socket.assigns.known, entry),
-      do: socket,
-      else: put_known(socket, socket.assigns.known ++ [entry])
+    if known?(socket.assigns.known, entry) do
+      socket
+    else
+      socket
+      |> update(:outline, &if(known?(&1, entry), do: &1, else: &1 ++ [entry]))
+      |> put_known(socket.assigns.known ++ [entry])
+    end
   end
 
   defp put_known(socket, known) do
