@@ -41,6 +41,29 @@ defmodule Waypoint.Profiles do
     |> Repo.insert()
   end
 
+  @doc """
+  Creates a profile together with the skills it already has, all at one
+  level, or nothing at all. The start page uses it: levels can be changed
+  on the profile afterwards.
+  """
+  def create_profile_with_skills(attrs, skill_ids, level \\ :working) do
+    Repo.transact(fn ->
+      with {:ok, profile} <- create_profile(attrs),
+           :ok <- add_skills(profile, skill_ids, level) do
+        {:ok, profile}
+      end
+    end)
+  end
+
+  defp add_skills(profile, skill_ids, level) do
+    Enum.reduce_while(skill_ids, :ok, fn skill_id, :ok ->
+      case add_skill(profile, %{skill_id: skill_id, level: level}) do
+        {:ok, _profile_skill} -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
   def update_profile(%Profile{} = profile, attrs) do
     profile
     |> Profile.changeset(attrs)

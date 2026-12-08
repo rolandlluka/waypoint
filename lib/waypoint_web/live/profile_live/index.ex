@@ -19,8 +19,8 @@ defmodule WaypointWeb.ProfileLive.Index do
           Each profile is a developer, the skills they have and where they want to go.
         </:subtitle>
         <:actions>
-          <.button variant="primary" navigate={~p"/profiles/new"} id="new-profile">
-            <.icon name="hero-plus" class="size-4" /> New profile
+          <.button variant="primary" navigate={~p"/"} id="new-profile">
+            <.icon name="hero-plus" class="size-4" /> New path
           </.button>
         </:actions>
       </.header>

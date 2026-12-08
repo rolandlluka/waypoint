@@ -11,9 +11,11 @@ defmodule WaypointWeb.SkillPicker do
   focused, the arrow keys move through the matches and Enter picks the
   first one.
 
-  A LiveView calls `attach/1` on mount and `put_choices/2` whenever the
+  A LiveView calls `attach/2` on mount and `put_choices/2` whenever the
   skills on offer change. The picker keeps its state in the `:skill_picker`
-  assign and handles its own events.
+  assign and handles its own events. To collect several skills instead of
+  one, pass `on_pick:` to `attach/2`: each pick goes to that function and
+  the field empties for the next.
   """
 
   use WaypointWeb, :html
@@ -22,19 +24,30 @@ defmodule WaypointWeb.SkillPicker do
 
   alias Waypoint.Taxonomy.Skill
 
-  defstruct choices: [], query: "", picked: nil, open?: false
+  defstruct choices: [], query: "", picked: nil, open?: false, on_pick: nil
 
   @type t :: %__MODULE__{
           choices: [Waypoint.Taxonomy.Tree.entry()],
           query: String.t(),
           picked: Waypoint.Taxonomy.Tree.entry() | nil,
-          open?: boolean()
+          open?: boolean(),
+          on_pick:
+            (Phoenix.LiveView.Socket.t(), Waypoint.Taxonomy.Tree.entry() ->
+               Phoenix.LiveView.Socket.t())
+            | nil
         }
 
-  @doc "Starts an empty picker and lets it handle its own events."
-  def attach(socket) do
+  @doc """
+  Starts an empty picker and lets it handle its own events.
+
+  ## Options
+
+    * `:on_pick` - a function that takes the socket and a picked entry and
+      returns the socket, for a picker that collects several skills
+  """
+  def attach(socket, opts \\ []) do
     socket
-    |> assign(:skill_picker, %__MODULE__{})
+    |> assign(:skill_picker, %__MODULE__{on_pick: opts[:on_pick]})
     |> attach_hook(:skill_picker, :handle_event, &handle_event/3)
   end
 
@@ -114,7 +127,16 @@ defmodule WaypointWeb.SkillPicker do
   end
 
   defp handle_event("pick_skill", %{"id" => id}, socket) do
-    {:halt, update(socket, :skill_picker, &pick(&1, id))}
+    case pick(socket.assigns.skill_picker, id) do
+      %{picked: %{} = entry, on_pick: on_pick} = picker when is_function(on_pick, 2) ->
+        {:halt,
+         socket
+         |> assign(:skill_picker, %{picker | query: "", picked: nil})
+         |> on_pick.(entry)}
+
+      picker ->
+        {:halt, assign(socket, :skill_picker, picker)}
+    end
   end
 
   defp handle_event("open_skills", _params, socket) do
@@ -128,20 +150,26 @@ defmodule WaypointWeb.SkillPicker do
   defp handle_event(_event, _params, socket), do: {:cont, socket}
 
   @doc """
-  Renders the picker for a form's `skill_id` field.
+  Renders the picker, for a form's `skill_id` field or, without a field,
+  for a picker that collects skills through `on_pick`.
 
   The ids of its parts derive from `id`: `<id>-search` for the text field,
   `<id>-options` for the list and `<id>-option-<skill id>` for each match.
   """
   attr :id, :string, required: true
-  attr :field, Phoenix.HTML.FormField, required: true, doc: "the form's skill_id field"
+  attr :field, Phoenix.HTML.FormField, default: nil, doc: "the form's skill_id field"
+  attr :placeholder, :string, default: "Type to search skills"
   attr :picker, __MODULE__, required: true
   attr :label, :string, default: "Skill"
 
   def skill_picker(assigns) do
     # The hidden skill_id input always counts as used, so a change to another
     # field would report it missing; only a submitted form reports that.
-    errors = if assigns.field.form.action == :validate, do: [], else: assigns.field.errors
+    errors =
+      case assigns.field do
+        %{form: %{action: action}, errors: errors} when action != :validate -> errors
+        _no_field_or_validating -> []
+      end
 
     assigns =
       assigns
@@ -155,6 +183,7 @@ defmodule WaypointWeb.SkillPicker do
       id={@id}
       phx-hook=".SkillPicker"
       phx-click-away={@open? && "close_skills"}
+      data-multiple={@picker.on_pick && "true"}
       class="group/picker fieldset mb-2"
     >
       <label for={"#{@id}-search"} class="label mb-1">{@label}</label>
@@ -166,7 +195,7 @@ defmodule WaypointWeb.SkillPicker do
             id={"#{@id}-search"}
             name="skill_search"
             value={@picker.query}
-            placeholder="Type to search skills"
+            placeholder={@placeholder}
             autocomplete="off"
             role="combobox"
             aria-autocomplete="list"
@@ -182,7 +211,12 @@ defmodule WaypointWeb.SkillPicker do
             class="size-4 shrink-0 text-success"
           />
         </label>
-        <input type="hidden" name={@field.name} value={@picker.picked && @picker.picked.id} />
+        <input
+          :if={@field}
+          type="hidden"
+          name={@field.name}
+          value={@picker.picked && @picker.picked.id}
+        />
 
         <ul
           :if={@open?}
@@ -242,8 +276,10 @@ defmodule WaypointWeb.SkillPicker do
               at === 0 ? search.focus() : options[at - 1].focus()
             } else if (e.key === "Enter" && e.target === search && options.length > 0) {
               e.preventDefault()
-              search.value = options[0].dataset.name
+              search.value = this.el.dataset.multiple ? "" : options[0].dataset.name
               options[0].click()
+            } else if (e.key === "Enter" && e.target === search && this.el.dataset.multiple) {
+              e.preventDefault()
             } else if (e.key === "Escape" && options.length > 0) {
               search.focus()
               this.pushEvent("close_skills", {})

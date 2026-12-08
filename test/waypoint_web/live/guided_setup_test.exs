@@ -13,49 +13,75 @@ defmodule WaypointWeb.GuidedSetupTest do
     :ok
   end
 
-  test "the home page starts a path or opens the demo", %{conn: conn} do
+  test "the start page asks for a goal and offers the demo", %{conn: conn} do
+    php = Taxonomy.get_skill_by_name("PHP")
     {:ok, view, _html} = live(conn, ~p"/")
 
-    assert has_element?(view, ~s(#create-path[href="/profiles/new"]))
+    assert has_element?(view, "#start-form")
+    assert has_element?(view, ~s(#known-#{php.id}[aria-pressed="false"]))
     assert has_element?(view, ~s(#try-demo[href="/demo"]))
     refute has_element?(view, "#open-profiles")
   end
 
-  @tag :capture_log
-  test "a new profile reaches its first session while Claude is down", %{conn: conn} do
-    stub_claude_status(529)
-    {:ok, view, _html} = live(conn, ~p"/profiles/new")
-    assert has_element?(view, ~s(#setup-step-goal[aria-current="step"]))
+  test "picks the skills you already use, and the route follows", %{conn: conn} do
+    php = Taxonomy.get_skill_by_name("PHP")
+    mysql = Taxonomy.get_skill_by_name("MySQL")
+    {:ok, view, _html} = live(conn, ~p"/")
 
-    {:ok, skills, _html} =
+    view |> element("#known-#{php.id}") |> render_click()
+    pick_skill(view, "known-picker", mysql)
+
+    assert has_element?(view, ~s(#known-#{mysql.id}[aria-pressed="true"]))
+    assert has_element?(view, "#route-start", "PHP · MySQL")
+    refute has_element?(view, "#known-picker-search[value=MySQL]")
+
+    view |> element("#known-#{php.id}") |> render_click()
+    assert has_element?(view, ~s(#known-#{php.id}[aria-pressed="false"]))
+    assert has_element?(view, "#route-start", "MySQL")
+
+    view |> element("#example-1") |> render_click()
+    assert has_element?(view, "#route-goal", "Build a reporting API in Python")
+    assert has_element?(view, "#goal-kind-project input[checked]")
+  end
+
+  test "asks for a goal before it saves anything", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    view |> form("#start-form", profile: %{goal: ""}) |> render_submit()
+
+    assert has_element?(view, "#start-form", "can't be blank")
+    assert Profiles.list_profiles() == []
+  end
+
+  @tag :capture_log
+  test "a path starts on one screen and reaches its first session while Claude is down", %{
+    conn: conn
+  } do
+    stub_claude_status(529)
+    mysql = Taxonomy.get_skill_by_name("MySQL")
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    pick_skill(view, "known-picker", mysql)
+    view |> element("#show-details") |> render_click()
+
+    {:ok, review, _html} =
       view
-      |> form("#profile-form",
+      |> form("#start-form",
         profile: %{
-          name: "Ana",
-          years_experience: 3,
-          goal_kind: "stack",
           goal: "Elixir developer",
-          daily_minutes: 30
+          goal_kind: "stack",
+          daily_minutes: "30",
+          years_experience: "3",
+          name: "Ana"
         }
       )
       |> render_submit()
       |> follow_redirect(conn)
 
-    assert has_element?(skills, ~s(#setup-step-skills[aria-current="step"]))
-    refute has_element?(skills, "#profile-tabs")
-
-    mysql = Taxonomy.get_skill_by_name("MySQL")
-
-    pick_skill(skills, "skill-picker", mysql)
-
-    skills
-    |> form("#add-skill-form", profile_skill: %{level: "advanced"})
-    |> render_submit()
-
-    {:ok, review, _html} =
-      skills |> element("#continue-setup") |> render_click() |> follow_redirect(conn)
-
     render_async(review)
+
+    assert [%{name: "Ana", skills: [%{level: :working, skill: %{name: "MySQL"}}]}] =
+             Profiles.list_profiles() |> Enum.map(&Profiles.get_profile!(&1.id))
 
     assert has_element?(review, "#goal-reading-fallback")
     assert has_element?(review, ~s(#setup-step-targets[aria-current="step"]))
@@ -66,6 +92,16 @@ defmodule WaypointWeb.GuidedSetupTest do
 
     assert has_element?(today, "#session-minutes", "30 min")
     assert has_element?(today, "#complete-session")
+  end
+
+  test "names the path when no name is given", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    view
+    |> form("#start-form", profile: %{goal: "Elixir developer"})
+    |> render_submit()
+
+    assert [%{name: "My path", goal_kind: :stack, daily_minutes: 30}] = Profiles.list_profiles()
   end
 
   test "Try the demo opens Sam's Today page and creates Sam only once", %{conn: conn} do
